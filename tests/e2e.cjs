@@ -56,7 +56,9 @@ async function mockAI(page, log) {
   await m.screenshot({ path: OUT + 'm-code.png' });
   await m.check('[data-f=codeack]'); await m.click('[data-act=codedone]'); await m.waitForTimeout(300);
   await m.screenshot({ path: OUT + 'm-ai-onboard.png' });
-  await m.click('.sheetbox [data-act=closesheet].wide'); await m.waitForTimeout(1600);
+  await m.screenshot({ path: OUT + 'm-ai-onboard-top.png' });
+  await m.evaluate(() => document.querySelector('.sheetbox').scrollTop = 900); await m.waitForTimeout(200); await m.screenshot({ path: OUT + 'm-ai-onboard-guide.png' });
+  await m.click('[data-act=ainotnow]'); await m.waitForTimeout(1600);
   console.log('store:', await m.textContent('#store'), '| title attr ok');
   // reload: still signed in, data intact
   await m.reload(); await m.waitForTimeout(2500);

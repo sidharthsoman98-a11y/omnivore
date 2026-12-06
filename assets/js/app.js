@@ -556,7 +556,7 @@ function rowHTML(r){const st=status(r);return `<li><button class="row" data-act=
 function threadsHTML(r){const rel=(r.topic.related||[]).filter(id=>id!==r.id).map(id=>({id,t:topicById(id)})).filter(x=>x.t&&(S.records[x.id]||inDiscovery(x.id)));if(!rel.length)return '';
  return `<section><h2>Threads to follow</h2><ul class="thr">${rel.map(x=>`<li><span>${esc(x.t.title)}</span>${S.records[x.id]?`<button class="btn sm" data-act="entry" data-id="${esc(x.id)}">Open</button>`:`<button class="btn sm" data-act="takeid" data-id="${esc(x.id)}">Take this next</button>`}</li>`).join('')}</ul></section>`}
 function briefHTML(r){const p=r.pack||{};const url=s=>s.where==='youtube'?'https://www.youtube.com/results?search_query='+encodeURIComponent(s.q):'https://www.google.com/search?q='+encodeURIComponent(s.q);
- return `${p.offline?`<p class="note">This is a starter brief with general prompts. ${ST.ai?'<button class="btn sm" data-act="regen">Write a full brief with '+esc(aiName())+'</button>':'<a class="btn sm" href="#settings/ai">Connect AI for full briefs</a>'}</p>`:''}
+ return `${p.offline?(ST.ai?`<p class="note">This is a starter brief with general prompts. <button class="btn sm" data-act="regen">Write a full brief with ${esc(aiName())}</button></p>`:aiNudge('brief')):''}
  <section><h2>Your research mission</h2><ol class="qs">${(p.questions||[]).map(q=>`<li>${esc(q)}</li>`).join('')}</ol></section>
  <section><h2>Start your searches here</h2><ul class="srch">${(p.searches||[]).map(s=>`<li><a href="${esc(url(s))}" target="_blank" rel="noopener"><span>${s.where==='youtube'?'YouTube':'Google'}</span>${esc(s.q)}</a></li>`).join('')}</ul></section>
  ${(p.terms||[]).length?`<section><h2>Terms to get clear on</h2><dl class="terms">${p.terms.map(x=>`<dt>${esc(x.term)}</dt><dd>${esc(x.hint)}</dd>`).join('')}</dl></section>`:`<section><h2>Terms to get clear on</h2><p class="mute">Pick out four to six terms as you read and note them on the right.</p></section>`}
@@ -588,7 +588,7 @@ function vWrap(){const r=S.records[S.activeId];if(!r)return vSession();const t=r
  <div class="wside"><div>${r.card?cardHTML(r.card,t):`<div class="panel"><h2 style="font-size:22px;margin-bottom:8px">Knowledge card</h2><p class="mute" style="margin:0 0 12px">Built from your notes and reflections only, never from things you didn't write. It is made automatically when you mark the topic learnt.</p></div>`}
   <p style="margin-top:12px"><button class="btn sm" data-act="card" ${cb?'disabled':''}>${cb?'Building…':r.card?'Rebuild the card':'Build the card now'}</button></p></div>
   <div class="panel"><h2 style="font-size:22px;margin-bottom:8px">Feedback on your explanation</h2>${r.feedback?fbHTML(r.feedback):`<p class="mute" style="margin:0 0 12px">Your AI checks your own-words explanation for accuracy, depth and clarity.</p>`}
-  <button class="btn sm" data-act="feedback" ${fb||!ST.ai?'disabled':''}>${fb?'Reading…':ST.ai?(r.feedback?'Ask again':'Ask for feedback'):'Connect AI in Settings first'}</button></div></div></div></div>`}
+  ${ST.ai?`<button class="btn sm" data-act="feedback" ${fb?'disabled':''}>${fb?'Reading…':r.feedback?'Ask again':'Ask for feedback'}</button>`:aiNudge('feedback')}</div></div></div></div>`}
 function vLibrary(){const L=UI.lib,all=recs().sort((a,b)=>lastTouch(b)-lastTouch(a));const cnt={all:all.length};for(const r of all){const s=status(r);cnt[s]=(cnt[s]||0)+1}
  const q=L.q.trim().toLowerCase();const list=all.filter(r=>(L.st==='all'||status(r)===L.st)&&(!L.cat||r.topic.cat===L.cat)&&(!q||[r.topic.title,r.topic.hook,r.notes,...Object.values(r.refl)].join(' ').toLowerCase().includes(q)));
  const sts=['all','shown','researching','awaiting','reflected','learnt','skipped'];
@@ -629,13 +629,13 @@ function vReflect(){const r=S.records[S.activeId];if(!r||!taken(r))return vSessi
  const quiz=qz?`<div class="quiz">${qz.qs.map((q,i)=>`<div class="qq"><p class="qt">${esc(q.q)}</p><div class="opts">${q.options.map((o,j)=>{const c=q.pick==null?'':j===q.answer?'right':j===q.pick?'wrong':'';return `<button class="opt ${c}" data-act="qpick" data-q="${i}" data-o="${j}" ${q.pick!=null?'disabled':''}>${esc(o)}</button>`}).join('')}</div>${q.pick!=null?`<p class="why"><strong>${q.pick===q.answer?'Right.':'Not quite.'}</strong> ${esc(q.why)}</p>`:''}</div>`).join('')}</div>
   <div class="acts" style="align-items:center;margin-top:18px"><p class="score">${ans===qz.qs.length?`You got ${qz.score} of ${qz.qs.length}.${qz.score<qz.qs.length?' Go back to the brief for the ones you missed.':''}`:`${ans} of ${qz.qs.length} answered.`}</p>${ST.ai?`<button class="btn sm ghost" data-act="mkquiz" data-confirm="Replace with a new quiz?" ${qb?'disabled':''}>${qb?'Writing…':'New quiz'}</button>`:''}</div>`
   :ST.ai?`<p class="mute">Five questions built from this topic and your notes, with an explanation after each answer.</p><button class="btn pri" data-act="mkquiz" ${qb?'disabled':''}>${qb?'Writing your quiz…':'Make my quiz'}</button>`
-  :`<p class="mute">No AI is connected, so check yourself: answer each research question aloud in about 30 seconds, then tick it.</p>${(p.questions||[]).map((q,i)=>`<label class="ck"><input type="checkbox" data-f="selfck" data-i="${i}" ${(r.selfcheck||[])[i]?'checked':''}><span>${esc(q)}</span></label>`).join('')}`;
+  :`${aiNudge('quiz')}<p class="mute">Meanwhile, check yourself: answer each research question aloud in about 30 seconds, then tick it.</p>${(p.questions||[]).map((q,i)=>`<label class="ck"><input type="checkbox" data-f="selfck" data-i="${i}" ${(r.selfcheck||[])[i]?'checked':''}><span>${esc(q)}</span></label>`).join('')}`;
  const cands=recs().filter(x=>x.id!==r.id&&taken(x)).sort((a,b)=>lastTouch(b)-lastTouch(a));
  return `<div class="wrap pad"><a class="back" href="#session">← Back to the session</a><h1 style="font-size:clamp(30px,4vw,48px);max-width:26ch;margin-bottom:12px">${esc(t.title)}</h1><div class="tags">${catTag(t.cat)}${stTag(status(r))}</div>
  <p class="lede">Test it, say it, defend it, link it. About ten minutes, and only you see the results.</p>
  <div class="rf"><section class="panel rq"><h2>Quick check</h2>${quiz}</section>
- <section class="panel"><h2>Say it simply</h2><p class="mute">Explain it to a friend in four or five sentences.</p><textarea id="rf-explain" data-f="refl.explain" rows="6">${esc(r.refl.explain)}</textarea><p><button class="btn sm" data-act="feedback" ${fb||!ST.ai?'disabled':''}>${fb?'Reading…':ST.ai?'Check my explanation':'Connect AI in Settings first'}</button></p>${fbHTML(r.feedback)}</section>
- <section class="panel"><h2>Hold your ground</h2><p class="chal">${esc(challengeFor(r))}</p><textarea id="rf-chal" data-f="challenge" rows="5" placeholder="Your reply">${esc(r.challengeReply||'')}</textarea><p><button class="btn sm" data-act="chal" ${cb||!ST.ai?'disabled':''}>${cb?'Reading…':ST.ai?'How did I do?':'Connect AI in Settings first'}</button></p>${r.challengeVerdict?`<div class="fb"><p>${esc(r.challengeVerdict.verdict)}</p>${r.challengeVerdict.add?`<h4>Add this</h4><p>${esc(r.challengeVerdict.add)}</p>`:''}</div>`:''}</section>
+ <section class="panel"><h2>Say it simply</h2><p class="mute">Explain it to a friend in four or five sentences.</p><textarea id="rf-explain" data-f="refl.explain" rows="6">${esc(r.refl.explain)}</textarea>${ST.ai?`<p><button class="btn sm" data-act="feedback" ${fb?'disabled':''}>${fb?'Reading…':'Check my explanation'}</button></p>`:aiNudge('feedback')}${fbHTML(r.feedback)}</section>
+ <section class="panel"><h2>Hold your ground</h2><p class="chal">${esc(challengeFor(r))}</p><textarea id="rf-chal" data-f="challenge" rows="5" placeholder="Your reply">${esc(r.challengeReply||'')}</textarea>${ST.ai?`<p><button class="btn sm" data-act="chal" ${cb?'disabled':''}>${cb?'Reading…':'How did I do?'}</button></p>`:aiNudge('chal')}${r.challengeVerdict?`<div class="fb"><p>${esc(r.challengeVerdict.verdict)}</p>${r.challengeVerdict.add?`<h4>Add this</h4><p>${esc(r.challengeVerdict.add)}</p>`:''}</div>`:''}</section>
  <section class="panel"><h2>Connect it</h2><p class="mute">Link this to something you already know. These links will become the paths between pages later.</p>
  ${cands.length?`<label class="lab" for="lk-to">Connects to</label><select id="lk-to">${cands.map(x=>`<option value="${esc(x.id)}">${esc(x.topic.title)}</option>`).join('')}</select><label class="lab" for="lk-note" style="margin-top:12px">How they connect</label><textarea id="lk-note" rows="3" placeholder="The idea that joins them"></textarea><p><button class="btn sm" data-act="savelink">Save connection</button></p>`:`<p class="empty">Your first connection becomes possible after your next topic.</p>`}
  ${r.links.length?`<ul class="links">${r.links.map((l,i)=>`<li><strong>${esc(l.title)}</strong><span>${esc(l.note)}</span><button class="btn sm ghost" data-act="dellink" data-i="${i}">Remove</button></li>`).join('')}</ul>`:''}</section></div>
@@ -708,7 +708,7 @@ function selectNode(id){UI.syn.sel=id||null;const p=$('#gpanel');if(p){p.innerHT
 function panelHTML(){const d=UI.syn.cache;if(!d)return '';const T=id=>S.records[id]?S.records[id].topic.title:id,vis=visEdges(d),sel=UI.syn.sel&&S.records[UI.syn.sel];
  if(sel){const mine=vis.filter(e=>eid(e.source)===sel.id||eid(e.target)===sel.id),busy=aiBusy.has('syn:'+sel.id),others=d.nodes.filter(n=>n.id!==sel.id);
   return `<div class="tags">${catTag(sel.topic.cat)}${stTag(status(sel))}</div><h2 style="margin-top:12px">${esc(sel.topic.title)}</h2><p class="mute">${esc(summ(sel))}</p>
-  <div class="acts"><button class="btn sm" data-act="entry" data-id="${esc(sel.id)}">Open topic</button><button class="btn sm dk" data-act="gfind" data-id="${esc(sel.id)}" ${busy||!ST.ai?'disabled':''}>${busy?'Looking…':'Find connections'}</button><button class="btn sm dk" data-act="gsel" data-id="">Overview</button></div>
+  <div class="acts"><button class="btn sm" data-act="entry" data-id="${esc(sel.id)}">Open topic</button>${ST.ai?`<button class="btn sm dk" data-act="gfind" data-id="${esc(sel.id)}" ${busy?'disabled':''}>${busy?'Looking…':'Find connections'}</button>`:''}<button class="btn sm dk" data-act="gsel" data-id="">Overview</button></div>
   <h3>Connections (${mine.length})</h3>${mine.length?`<ul class="glist">${mine.map(e=>{const o=eid(e.source)===sel.id?eid(e.target):eid(e.source);return `<li><button data-act="gsel" data-id="${esc(o)}"><b>${esc(T(o))}</b>${e.whys.filter(w=>UI.syn.types.has(w.type)).slice(0,2).map(w=>`<span><i class="sw sw-${w.type}"></i>${esc(w.why)}</span>`).join('')}</button></li>`}).join('')}</ul>`:`<p class="mute">No connections yet. ${ST.ai?'Ask your AI to look, or link one yourself below.':'Link one yourself below.'}</p>`}
   ${others.length?`<h3>Connect it yourself</h3><label class="lab" for="g-lk-to">Connects to</label><select id="g-lk-to">${others.map(n=>`<option value="${esc(n.id)}">${esc(n.r.topic.title)}</option>`).join('')}</select><label class="lab" for="g-lk-note" style="margin-top:10px">How they connect</label><textarea id="g-lk-note" rows="2"></textarea><p style="margin-top:10px"><button class="btn sm hot" data-act="glink" data-id="${esc(sel.id)}">Save connection</button></p>`:''}`}
  const deg={};vis.forEach(e=>{deg[eid(e.source)]=(deg[eid(e.source)]||0)+1;deg[eid(e.target)]=(deg[eid(e.target)]||0)+1});
@@ -727,7 +727,7 @@ function vSynapses(){const d=UI.syn.cache=graphData();if(UI.syn.sel&&!S.records[
  return `<section class="syn"><div class="wrap synin"><div class="synhead"><h1>${n<2?'Your map draws itself as you learn':`${n} topics, ${m} connection${m===1?'':'s'}`}</h1>
  <p class="synsub">${n<2?'Take two topics and they appear here, wired together: links you make, links your AI finds, and ideas they share.':`${br?`${br} cross from analytic to expressive. `:''}Each line carries a reason you can read and say aloud.`}</p></div>
  <div class="synbar"><input id="g-q" data-f="g-q" type="search" placeholder="Find a topic" value="${esc(UI.syn.q)}" aria-label="Find a topic"><div class="chips">${SYN_T.map(t=>`<button class="chip dk" data-act="gtype" data-v="${t}" aria-pressed="${UI.syn.types.has(t)}"><i class="sw sw-${t}"></i>${SYN_L[t]}</button>`).join('')}</div>
- <div class="acts"><button class="btn sm dk" data-act="gview" data-v="${UI.syn.view==='map'?'list':'map'}">${UI.syn.view==='map'?'List view':'Map view'}</button><button class="btn sm hot" data-act="gall" ${busy||!ST.ai||n<2?'disabled':''}>${busy?'Looking for connections…':'Find new connections'}</button></div></div>
+ <div class="acts"><button class="btn sm dk" data-act="gview" data-v="${UI.syn.view==='map'?'list':'map'}">${UI.syn.view==='map'?'List view':'Map view'}</button>${ST.ai?`<button class="btn sm hot" data-act="gall" ${busy||n<2?'disabled':''}>${busy?'Looking for connections…':'Find new connections'}</button>`:`<button class="btn sm dk" data-act="aiopen" data-ctx="syn">${icon('spark')}Let AI find connections</button>`}</div></div>
  <div class="syngrid">${UI.syn.view==='map'?`<div class="gbox" id="gbox"></div>`:listHTML(d)}<aside class="gpanel" id="gpanel">${panelHTML()}</aside></div></div></section>`}
 async function discoverFor(r,silent){const others=recs().filter(x=>taken(x)&&x.id!==r.id).sort((a,b)=>lastTouch(b)-lastTouch(a)).slice(0,70);if(!others.length){if(!silent)toast('Connections need at least two topics.');return}
  const k='syn:'+r.id;if(aiBusy.has(k))return;await aiWait();if(!ST.ai){if(!silent)toast(aiMsg({code:'unavailable'}));return}aiBusy.add(k);if(route()==='synapses')selectNode(UI.syn.sel);
@@ -783,6 +783,11 @@ const ICON={
  eye:'<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
  spark:'<path d="M12 3v5M12 16v5M3 12h5M16 12h5M6 6l2.8 2.8M15.2 15.2L18 18M18 6l-2.8 2.8M8.8 15.2L6 18"/>',
  external:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 01-1 1H5a1 1 0 01-1-1V7a1 1 0 011-1h5"/>',
+ doc:'<path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4M9 12h6M9 15.5h6M9 9h2.5"/>',
+ check:'<circle cx="12" cy="12" r="8.5"/><path d="M8.2 12.3l2.6 2.6 5-5.4"/>',
+ chat:'<path d="M4.5 5.5h15v10h-8l-4.5 3.5v-3.5H4.5z"/><path d="M8.5 10.5h7"/>',
+ infinity:'<path d="M7 9a3 3 0 100 6c2.5 0 4-6 10-6a3 3 0 110 6c-6 0-7.5-6-10-6z"/>',
+ paste:'<rect x="6" y="4.5" width="12" height="16" rx="2"/><path d="M9.5 4.5h5v2.5h-5zM9 12h6M9 15.5h4"/>',
 };
 const icon=(k,c='')=>`<svg class="ic ${c}" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICON[k]||''}</svg>`;
 const NAV=[['home','Home'],['dashboard','Dashboard'],['session','Session'],['synapses','Synapses'],['library','Library'],['insights','Insights']];
@@ -814,6 +819,7 @@ function heroHTML(s){const u=unseen().length,cur=currentRec();
   <div class="dock"><button class="fire" data-act="draw" aria-keyshortcuts="F" ${!ST.loaded||spinning?'disabled':''}><span class="fire-core" aria-hidden="true"></span><span>${spinning?'Firing…':'Fire a topic'}</span></button><a class="btn dk" href="#dashboard">Go to dashboard</a></div>
   ${cur?`<button class="resume" data-act="cont" data-id="${esc(cur.id)}"><span class="zd zd-${zoneOf(cur.topic.cat)}"></span><span>Continue <b>${esc(cur.topic.title)}</b>${elapsed(cur)?`, ${fmin(elapsed(cur))} in`:''}</span></button>`:''}
   <p class="hero-note">${!ST.loaded?'Opening your archive…':`${u} topics waiting across ${CATS.length} subjects. Tap a region of the brain to draw from it.`}</p>
+  ${ACC.on&&!ST.ai&&aiTipsOn()?`<p class="hero-acct hero-ai">${icon('spark')}<span>Briefs are starter versions for now. <button class="lnkbtn" data-act="aiopen" data-ctx="home">Add free AI</button> for full ones.</span></p>`:''}
   ${!ACC.on&&ST.storage?`<p class="hero-acct">Using this browser only. <button class="lnkbtn" data-act="signup">Create an account</button> to keep your notes encrypted and on every device, or <button class="lnkbtn" data-act="signin">sign in</button>.</p>`:''}
  </div>`}
 function revealHTML(r){const t=r.topic;
@@ -824,7 +830,7 @@ function revealHTML(r){const t=r.topic;
   <h2>${esc(t.title)}</h2><p class="hook">${esc(t.hook)}</p>${kwChips(t)}
   <div class="acts"><button class="btn pri" data-act="take" data-id="${esc(t.id)}">Take this one</button><button class="btn" data-act="pass" data-id="${esc(t.id)}">Show another</button></div>
   <p class="fine">A topic you pass on leaves discovery but stays in your library.</p></div></article>`}
-function emptyHTML(){return `<div class="hero-in"><h1 class="hl">You’ve seen every topic here.</h1><p class="hero-sub">${refilling?`${esc(aiName())} is writing a fresh batch. Try again in a moment.`:ST.ai?`Ask ${esc(aiName())} for twenty new ones, checked against everything you’ve seen.`:'New topics arrive every Sunday. Connect an AI in Settings to get more right now.'}</p><div class="dock">${ST.ai?`<button class="fire" data-act="gen" ${refilling?'disabled':''}><span class="fire-core"></span><span>${refilling?'Writing…':'Get 20 new topics'}</span></button>`:`<a class="fire" href="#settings/ai"><span class="fire-core"></span><span>Connect an AI</span></a>`}<a class="btn dk" href="#library">Open my library</a></div></div>`}
+function emptyHTML(){return `<div class="hero-in"><h1 class="hl">You’ve seen every topic here.</h1><p class="hero-sub">${refilling?`${esc(aiName())} is writing a fresh batch. Try again in a moment.`:ST.ai?`Ask ${esc(aiName())} for twenty new ones, checked against everything you’ve seen.`:'New topics arrive every Sunday. Connect an AI in Settings to get more right now.'}</p><div class="dock">${ST.ai?`<button class="fire" data-act="gen" ${refilling?'disabled':''}><span class="fire-core"></span><span>${refilling?'Writing…':'Get 20 new topics'}</span></button>`:`<button class="fire" data-act="aiopen" data-ctx="topics"><span class="fire-core"></span><span>Get new topics with free AI</span></button>`}<a class="btn dk" href="#library">Open my library</a></div></div>`}
 function renderHome(){const s=stats();
  const wall=$('#wall');if(wall&&!BRAIN)wall.innerHTML=CATS.map(([k,n])=>`<li data-cat="${k}" class="${s.ex[k]?'ex':''}"><button data-act="drawcat" data-cat="${k}">${esc(n)}</button></li>`).join('');
  brainSync(s);
@@ -854,7 +860,7 @@ function vDashboard(){const s=stats(),cur=currentRec(),due=dueList(),recent=recs
  const moves=[];
  if(nz)moves.push(`<li><span>${s.ex[nz]?`Only ${s.ex[nz]} from <b>${esc(CAT[nz])}</b> so far.`:`Nothing yet from <b>${esc(CAT[nz])}</b>.`}</span><button class="btn sm" data-act="drawcat" data-cat="${nz}">Draw one</button></li>`);
  if(due.length)moves.push(`<li><span>${due.length} learnt topic${due.length>1?'s are':' is'} ready for a short revisit.</span><a class="btn sm" href="#insights">Revisit</a></li>`);
- if(!ST.ai)moves.push(`<li><span>Connect an AI for full research briefs. Gemini has a free tier.</span><a class="btn sm" href="#settings/ai">Connect</a></li>`);
+ if(!ST.ai&&aiTipsOn()){const starter=recs().filter(r=>taken(r)&&r.pack&&r.pack.offline).length;moves.unshift(`<li class="aimove"><span>${icon('spark')}${starter?`${starter} of your topics ${starter>1?'are':'is'} on starter briefs. Free Gemini writes full ones in about a minute of setup.`:'Full research briefs, quizzes and feedback are free with Gemini. Setup takes about a minute.'}</span><button class="btn sm pri" data-act="aiopen" data-ctx="dash">Connect free</button></li>`)}
  if(s.explored>1)moves.push(`<li><span>See how your topics connect, and why.</span><a class="btn sm" href="#synapses">Open Synapses</a></li>`);
  if(!ACC.on&&ST.storage)moves.push(`<li><span>Your notes live in this browser only.</span><button class="btn sm" data-act="signup">Create an account</button></li>`);
  const nowP=cur?`<section class="nowcard z${zoneOf(cur.topic.cat)}"><div class="now-art">${motif(cur.topic,{size:'hero'})}</div><div class="now-in">
@@ -889,20 +895,47 @@ function vSession(){const r=S.records[S.activeId];
  <div class="sbar" role="region" aria-label="Session controls"><span class="sdig" id="sdig">${clockText(r)}</span>${running?`<button class="btn sm" data-act="pause">Pause</button>`:`<button class="btn sm go" data-act="start">${elapsed(r)?'Resume':'Start'}</button>`}<a class="btn sm" href="#notes-panel" data-act="jumpnotes">Notes</a><button class="btn sm hot" data-act="reflectgo">Reflect</button></div></div>`}
 
 /* ---------- AI connect (Settings and onboarding) ---------- */
+function aiTiles(){const d=UI.aiDraft;return `<div class="aipick" role="radiogroup" aria-label="AI provider">${ORDER.map(k=>{const p=PROVIDERS[k];return `<button type="button" role="radio" class="aitile ${d.p===k?'on':''}" aria-checked="${d.p===k}" data-act="aip" data-v="${k}"><b>${esc(p.name)}</b><span>${esc(p.by)}</span>${k==='gemini'?'<em>Free tier</em>':''}</button>`}).join('')}</div>`}
 function aiConnectHTML(ctx){const d=UI.aiDraft,c=aiCfg(),P=PROVIDERS[d.p],connected=ST.ai;
  const cur=connected?`<div class="aicur"><span class="ok-dot" aria-hidden="true"></span><p>Connected to <b>${esc(PROVIDERS[c.provider].name)}</b>, model <b>${esc(c.model)}</b>. Your key is ${ACC.on?'stored in your encrypted vault':'saved in this browser'}.</p><div class="acts"><button class="btn sm" data-act="aitestnow">Test it</button><button class="btn sm ghost" data-act="aiforget" data-confirm="Remove the key?">Remove key</button></div></div>`:'';
- return `${cur}<div class="aipick" role="radiogroup" aria-label="AI provider">${ORDER.map(k=>{const p=PROVIDERS[k];return `<button type="button" role="radio" class="aitile ${d.p===k?'on':''}" aria-checked="${d.p===k}" data-act="aip" data-v="${k}"><b>${esc(p.name)}</b><span>${esc(p.by)}</span>${k==='gemini'?'<em>Free tier</em>':''}</button>`}).join('')}</div>
- <div class="aistep"><ol class="steps">${P.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
+ return `${cur}${ctx==='panel'?'':(connected?'<p class="mute small">Switch provider or model:</p>':'')+aiTiles()}
+ <div class="aistep">${d.p==='gemini'&&!connected?'':`<ol class="steps">${P.steps.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>
   <a class="btn keylink" href="${esc(P.keyUrl)}" target="_blank" rel="noopener noreferrer">${icon('external')}Get your ${esc(P.name)} API key</a>
-  <p class="mute small">${esc(P.cost)}</p>
+  <p class="mute small">${esc(P.cost)}</p>`}
   <label class="lab" for="ai-key">Paste your ${esc(P.name)} key</label>
-  <div class="keyrow"><input id="ai-key" type="password" data-f="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" placeholder="${esc(P.keyHint)}" value="${esc(d.key)}"><button type="button" class="btn icon-btn" data-act="peek" data-for="ai-key" aria-label="Show or hide the key">${icon('eye')}</button></div>
+  <div class="keyrow"><input id="ai-key" type="password" data-f="ai-key" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" placeholder="${esc(P.keyHint)}" value="${esc(d.key)}"><button type="button" class="btn icon-btn" data-act="peek" data-for="ai-key" aria-label="Show or hide the key">${icon('eye')}</button><button type="button" class="btn" data-act="aipaste">${icon('paste')}Paste</button></div>
   ${d.err?`<p class="err" role="alert">${esc(d.err)}</p>`:''}
   ${d.models?`<label class="lab" for="ai-model">Model</label><select id="ai-model" data-f="ai-model">${d.models.map((m,i)=>`<option value="${esc(m.id)}" ${m.id===d.model?'selected':''}>${esc(m.label)}${i===0?' (recommended)':''}</option>`).join('')}</select>
    <div class="acts"><button class="btn pri" data-act="aisave">${connected?'Save and switch':'Connect '+esc(P.name)}</button></div>`
   :`<div class="acts"><button class="btn pri" data-act="aicheck" ${d.busy?'disabled':''}>${d.busy?'Checking the key…':'Check the key'}</button></div>`}
   <details class="fineprint"><summary>What gets sent, and what it costs</summary><p>${esc(P.privacy)}</p><p>Requests go from your browser straight to ${esc(P.by)}. OMNIVORE’s server never sees your key, your prompts or the answers. AI is used only when you take a topic without a ready-made brief, ask for new topics, or press a button that says it uses AI.</p><p>Set a spending limit in your ${esc(P.by)} account if you add credit. AI can be wrong, so check anything important.</p></details>
  </div>`}
+
+
+/* ---------- AI: perks, the visual guide, gentle nudges ---------- */
+const aiTipsOn=()=>S.settings.aiTips!==false;
+const AI_PERKS=[['doc','Full research briefs','Questions, searches and key terms written for every topic, not just starter prompts'],['check','A quiz after each topic','Five questions, with an explanation after every answer'],['chat','Honest feedback','On how clearly you explain it, and how you handle an objection'],['synapses','Connections you’d miss','Links between your topics, each with a reason you can say aloud'],['infinity','Topics that don’t run out','Twenty fresh ones whenever you get low']];
+const AI_NUDGE={brief:'a full research brief for this topic, with questions, searches and key terms',quiz:'a five-question quiz on this topic, with an explanation after each answer',feedback:'feedback on how accurate, deep and clear your explanation is',chal:'a fair verdict on your reply, and the strongest point to add',syn:'connections between your topics, each with a reason',topics:'twenty fresh topics, checked against everything you’ve seen'};
+/** The one nudge used everywhere an AI feature would be. Calm, specific, one tap to act. */
+function aiNudge(k,opt){if(ST.ai)return '';const dark=opt&&opt.dark;
+ if(!aiTipsOn())return `<p class="mute small">This uses AI. <button class="lnkbtn" data-act="aiopen" data-ctx="${k}">Connect it</button></p>`;
+ return `<div class="nudge${dark?' dk':''}" role="note"><span class="nudge-ic">${icon('spark')}</span><p><b>Free with Gemini:</b> ${AI_NUDGE[k]||'more from every topic'}. <span class="nudge-sub">About a minute to set up, no card.</span></p><button class="btn sm" data-act="aiopen" data-ctx="${esc(k)}">Set it up</button></div>`}
+const gFrame=(inner,url)=>`<svg viewBox="0 0 200 124" class="gsvg" aria-hidden="true"><rect x="1" y="1" width="198" height="122" rx="12" class="g-frame"/><rect x="1" y="1" width="198" height="20" rx="12" class="g-bar"/><circle cx="12" cy="11" r="2.4" class="g-dot"/><circle cx="20" cy="11" r="2.4" class="g-dot"/><circle cx="28" cy="11" r="2.4" class="g-dot"/>${url?`<rect x="40" y="5" width="120" height="12" rx="6" class="g-url"/><text x="100" y="14" text-anchor="middle" class="g-urlt">${url}</text>`:''}${inner}</svg>`;
+const GUIDE=[
+ ['Open Google AI Studio and sign in with your Google account.',gFrame(`<circle cx="100" cy="56" r="13" class="g-soft"/><circle cx="100" cy="52" r="5" class="g-line"/><path d="M91 64c2-5 16-5 18 0" class="g-line"/><rect x="66" y="80" width="68" height="20" rx="10" class="g-hot"/><text x="100" y="94" text-anchor="middle" class="g-hott">Sign in</text>`,'aistudio.google.com'),true],
+ ['Press Create API key. If it asks about a project, choose Create a new project.',gFrame(`<rect x="12" y="30" width="44" height="6" rx="3" class="g-soft"/><rect x="12" y="42" width="34" height="6" rx="3" class="g-soft"/><rect x="12" y="54" width="40" height="6" rx="3" class="g-soft"/><rect x="66" y="32" width="120" height="30" rx="6" class="g-soft"/><rect x="104" y="72" width="84" height="22" rx="11" class="g-hot"/><text x="146" y="87" text-anchor="middle" class="g-hott">Create API key</text><path d="M150 96l0 16 4-4 3 7 3-1-3-7 6 0z" class="g-cursor"/>`,'aistudio.google.com/apikey')],
+ ['Copy the key it shows you, using the copy button next to it.',gFrame(`<rect x="14" y="40" width="172" height="30" rx="7" class="g-soft"/><text x="24" y="59" class="g-key">Key  ••••••••••••••••••</text><rect x="152" y="45" width="26" height="20" rx="6" class="g-hot"/><rect x="159" y="50" width="8" height="10" rx="1.5" class="g-copy"/><rect x="162" y="52" width="8" height="10" rx="1.5" class="g-copy"/><path d="M172 70l0 16 4-4 3 7 3-1-3-7 6 0z" class="g-cursor"/>`,'aistudio.google.com/apikey')],
+ ['Come back here and press Paste. OMNIVORE checks the key and picks the best free model.',gFrame(`<text x="16" y="40" class="g-lab">Paste your Gemini key</text><rect x="14" y="46" width="124" height="24" rx="7" class="g-soft"/><text x="24" y="62" class="g-key">••••••••••••••</text><rect x="144" y="46" width="42" height="24" rx="7" class="g-hot"/><text x="165" y="62" text-anchor="middle" class="g-hott">Paste</text><rect x="14" y="80" width="86" height="22" rx="8" class="g-pri"/><text x="57" y="95" text-anchor="middle" class="g-prit">Connect</text>`,'projectomnivore.vercel.app')]];
+function guideHTML(){const P=PROVIDERS.gemini;
+ return `<ol class="guide" aria-label="How to get a free Gemini key">${GUIDE.map(([t,svg,link],i)=>`<li><figure>${svg}<figcaption><span class="gnum">${i+1}</span><span>${esc(t)}${link?`<a class="btn sm keylink" href="${esc(P.keyUrl)}" target="_blank" rel="noopener noreferrer">${icon('external')}Open Google AI Studio</a>`:''}</span></figcaption></figure></li>`).join('')}</ol>`}
+function aiPanelHTML(ctx){const d=UI.aiDraft;
+ if(ST.ai)return aiConnectHTML(ctx);
+ return `<p class="ai-lede">OMNIVORE works fully without AI. Add Google’s free Gemini and every topic gets more:</p>
+ <ul class="perks">${AI_PERKS.map(([ic,t,sub])=>`<li><span class="perk-ic">${icon(ic)}</span><span><b>${t}</b><em>${sub}</em></span></li>`).join('')}</ul>
+ <p class="free-line"><span class="ok-dot" aria-hidden="true"></span>Free tier, no card, about a minute. ${ACC.on?'Your key is kept encrypted with your account.':'Your key is saved in this browser.'}</p>
+ <h3 class="ai-h">Choose a provider</h3>${aiTiles()}
+ ${d.p==='gemini'?`<h3 class="ai-h">How to get your free key</h3>${guideHTML()}`:''}
+ ${aiConnectHTML('panel')}`}
 
 /* ---------- Settings ---------- */
 function vSettings(sub){const n=recs().length,u=unseen().length;
@@ -915,10 +948,12 @@ function vSettings(sub){const n=recs().length,u=unseen().length;
  return `<div class="wrap pad settings"><h1>Settings</h1>${ST.err?`<p class="note">${esc(ST.err)}</p>`:''}
  <nav class="subnav" aria-label="Settings sections"><a href="#settings/account">Account</a><a href="#settings/ai">AI</a><a href="#settings/prefs">Preferences</a><a href="#settings/data">Your data</a></nav>
  <section class="sset" id="s-account"><h2>Account</h2>${acct}</section>
- <section class="sset" id="s-ai"><h2>AI</h2><p class="mute">Connect your own Gemini, Claude or ChatGPT key to write research briefs and new topics. Without one, you get starter briefs and this week’s researched topics.</p>${aiConnectHTML('settings')}</section>
+ <section class="sset" id="s-ai"><h2>AI</h2>${aiPanelHTML('settings')}</section>
  <section class="sset" id="s-prefs"><h2>Preferences</h2>
   <span class="lab">Appearance</span><div class="seg3" role="radiogroup" aria-label="Appearance">${THEMES.map(t=>`<button type="button" role="radio" aria-checked="${(S.settings.theme||'system')===t}" data-act="theme" data-v="${t}">${TLAB[t]}</button>`).join('')}</div>
   <label class="ck"><input type="checkbox" data-f="set-rev" ${S.settings.revisions?'checked':''}><span>Gentle revisit prompts 2, 7 and 30 days after I learn a topic</span></label>
+  <label class="ck"><input type="checkbox" data-f="set-aitips" ${aiTipsOn()?'checked':''}><span>Show tips about what AI adds</span></label>
+  <label class="ck"><input type="checkbox" data-f="set-airemind" ${S.settings.aiRemind!==false?'checked':''}><span>Offer to connect AI when I sign in</span></label>
   <label class="ck"><input type="checkbox" data-f="set-lensOn" ${S.settings.lensOn?'checked':''}><span>Add my perspective note to AI briefs</span></label>
   <textarea rows="3" data-f="set-lens" aria-label="Perspective note">${esc(S.settings.lens)}</textarea>
   <label class="lab" for="set-low">Ask the AI for more topics when fewer than this many are waiting</label><input id="set-low" type="number" min="5" max="150" data-f="set-low" value="${S.settings.lowWater}" class="num">
@@ -971,7 +1006,8 @@ function renderSheet(){const s=UI.sheet;if(!s)return;const b=$('#sheetbox');cons
   <label class="ck"><input type="checkbox" data-f="codeack" ${s.data.ack?'checked':''}><span>I’ve saved it somewhere safe, like a password manager.</span></label>
   <div class="acts"><button class="btn pri wide" data-act="codedone" ${s.data.ack?'':'disabled'}>Continue</button></div>`}
  else if(s.kind==='ai'){
-  h=`<h2 id="sheet-t">Connect an AI</h2><p class="mute">Optional. It writes full research briefs and new topics. You can do this later in Settings.</p>${aiConnectHTML('sheet')}<div class="acts"><button class="btn ghost wide" data-act="closesheet">${ST.ai?'Done':'Skip for now'}</button></div>`}
+  h=`<div class="sheet-top"><h2 id="sheet-t">${ST.ai?'AI is connected':'Add free AI to OMNIVORE'}</h2></div>${aiPanelHTML('sheet')}
+  <div class="sheet-foot"><button class="btn wide ${ST.ai?'pri':'ghost-strong'}" data-act="ainotnow">${ST.ai?'Done':'Not now, keep using it without AI'}</button></div>`}
  else if(s.kind==='change'){
   h=`<h2 id="sheet-t">Change email or passphrase</h2><p class="mute">Your data is re-locked with the new details on this device. Other devices will be signed out.</p>
   <form data-form="change" novalidate><label class="lab" for="ch-email">Email</label><input id="ch-email" name="email" type="email" autocomplete="username" required value="${esc(S.profile.email)}">
@@ -992,7 +1028,7 @@ async function sheetSubmit(form){const s=UI.sheet;if(!s||s.busy)return;const fd=
    const res=await doRegister({name:fd.name,email:em,pass:fd['su-pass'],invite:fd.invite});if(!res.ok)return bad(res.message);
    syncAI();render();openSheet('code',{code:res.code})}
   else if(form.dataset.form==='signin'){const res=await doLogin({email:em,pass:fd['si-pass'],remember:!!fd.remember,addGuest:!!fd.addGuest});if(!res.ok)return bad(res.message);
-   closeSheet();toast('Signed in. Your data is unlocked on this device.');render()}
+   render();if(!ST.ai&&S.settings.aiRemind!==false){UI.aiDraft.p=aiCfg().provider||'gemini';openSheet('ai',{ctx:'login'});toast('Signed in. Your data is unlocked on this device.')}else{closeSheet();toast('Signed in. Your data is unlocked on this device.')}}
   else if(form.dataset.form==='recover'){const rec=await doRecoverFetch(fd.code).catch(e=>({ok:false,message:e&&e.code==='bad_recovery'?'That doesn’t look like a recovery code. It has 24 letters and numbers.':'That recovery code doesn’t match an account.'}));if(!rec.ok)return bad(rec.message);
    s.busy=false;s.data.rec=rec;renderSheet()}
   else if(form.dataset.form==='rekey'){const st=C.strength(fd['rk-pass'],em);if(!st.ok)return bad(st.label);const res=await doRekey(s.data.rec,em,fd['rk-pass']);if(!res.ok)return bad(res.message);
@@ -1010,7 +1046,11 @@ async function aiCheck(){const d=UI.aiDraft,key=cleanKey(d.key);d.key=key;
  catch(e){d.err=aiMsg(e)+(e&&e.code==='network'?' Some networks block AI services.':'')}
  finally{d.busy=false;rerender()}}
 async function aiSave(){const d=UI.aiDraft;if(!d.models||!d.model)return;S.secrets=Object.assign({},S.secrets,{[d.p]:cleanKey(d.key)});S.settings.ai={provider:d.p,model:d.model};syncAI();persist();
- UI.aiDraft={p:d.p,key:'',models:null,model:'',busy:false,err:''};toast(`${PROVIDERS[d.p].name} connected.`);rerender()}
+ UI.aiDraft={p:d.p,key:'',models:null,model:'',busy:false,err:''};
+ const cur=S.records[S.activeId];const up=cur&&taken(cur)&&!cur.learntAt&&cur.pack&&cur.pack.offline&&!cur.topic.batchId;
+ if(UI.sheet&&UI.sheet.kind==='ai'){UI.sheet=null;$('#sheet').hidden=true;document.body.classList.remove('locked')}
+ toast(up?`${PROVIDERS[d.p].name} connected. Writing a full brief for \u201c${cur.topic.title.slice(0,60)}\u201d.`:`${PROVIDERS[d.p].name} connected. Full briefs, quizzes and feedback are on.`);
+ render();if(up)genPack(cur,true)}
 async function aiTestNow(){try{toast('Asking '+aiName()+'…');const v=await ask('Reply with only JSON: {"ok":true,"word":"one interesting English word"}');toast(`${aiName()} answered: ${String(v&&v.word||'ok').slice(0,40)}.`)}catch(e){toast(aiMsg(e))}}
 const rerender=()=>{if(UI.sheet)renderSheet();if(route()==='settings')render()};
 
@@ -1106,9 +1146,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'suggest':{const el=$('#su-pass');if(el){el.value=C.generatePassphrase(5);el.type='text';el.dispatchEvent(new Event('input',{bubbles:true}));toast('Suggested a five-word passphrase. Save it in your password manager.')}break}
  case 'copycode':copyText(UI.sheet.data.code,null);break;
  case 'dlcode':downloadFile('omnivore-recovery-code.txt',`OMNIVORE recovery code\n\n${UI.sheet.data.code}\n\nAccount: ${S.profile.email}\nUse it on the sign-in screen under "Use your recovery code" if you forget your passphrase.\nAnyone with this code and your email can reset your passphrase, so keep it private.\n`,'text/plain');break;
- case 'codedone':if(UI.sheet&&UI.sheet.data.ack){UI.aiDraft.p='gemini';openSheet('ai')}break;
+ case 'codedone':if(UI.sheet&&UI.sheet.data.ack){UI.aiDraft.p='gemini';if(ST.ai)closeSheet();else openSheet('ai',{ctx:'signup'})}break;
  case 'aip':UI.aiDraft={p:b.dataset.v,key:'',models:null,model:'',busy:false,err:''};rerender();setTimeout(()=>{const k=$('#ai-key');k&&k.focus()},30);break;
  case 'aicheck':aiCheck();break;
+ case 'aiopen':UI.aiDraft.p=aiCfg().provider||UI.aiDraft.p||'gemini';openSheet('ai',{ctx:b.dataset.ctx||''});break;
+ case 'ainotnow':{const was=UI.sheet&&UI.sheet.data.ctx;closeSheet();if(!ST.ai&&(was==='login'||was==='signup'))toast('Everything works without AI. You can add it any time from Settings.');break}
+ case 'aipaste':navigator.clipboard&&navigator.clipboard.readText?navigator.clipboard.readText().then(t=>{UI.aiDraft.key=cleanKey(t);UI.aiDraft.err='';rerender();if(UI.aiDraft.key)aiCheck()}).catch(()=>{const k=$('#ai-key');k&&k.focus();toast('Long-press the box and choose Paste.')}):($('#ai-key')||{}).focus?.();break;
  case 'aisave':aiSave();break;
  case 'aiforget':{const p=aiCfg().provider;if(p){delete S.secrets[p];S.settings.ai={provider:'',model:''};syncAI();persist();toast('Key removed.');rerender()}break}
  case 'aitestnow':aiTestNow();break;
@@ -1134,6 +1177,8 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
  else if(f==='ai-key'){UI.aiDraft.key=el.value;if(UI.aiDraft.models){UI.aiDraft.models=null;UI.aiDraft.model='';rerender()}else if(UI.aiDraft.err){UI.aiDraft.err='';}}
  else if(f==='ai-model'){UI.aiDraft.model=el.value}
  else if(f==='codeack'&&UI.sheet){UI.sheet.data.ack=el.checked;const bt=$('[data-act=codedone]');if(bt)bt.disabled=!el.checked}
+ else if(f==='set-aitips'){S.settings.aiTips=el.checked;persist();render()}
+ else if(f==='set-airemind'){S.settings.aiRemind=el.checked;persist()}
  else if(f==='set-name'){S.profile.name=el.value.slice(0,80);later('nm',()=>{persist();renderAvatar()})}
  else if(f==='pickcat'&&el.value){const c=el.value;el.value='';onDraw(c)}});
 document.addEventListener('submit',e=>{const f=e.target.closest('form[data-form]');if(f){e.preventDefault();sheetSubmit(f)}});
