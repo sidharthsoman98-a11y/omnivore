@@ -629,21 +629,19 @@ function vReflect(){const r=S.records[S.activeId];if(!r||!taken(r))return vSessi
   <div class="acts" style="align-items:center;margin-top:18px"><p class="score">${ans===qz.qs.length?`You got ${qz.score} of ${qz.qs.length}.${qz.score<qz.qs.length?' Go back to the brief for the ones you missed.':''}`:`${ans} of ${qz.qs.length} answered.`}</p>${ST.ai?`<button class="btn sm ghost" data-act="mkquiz" data-confirm="Replace with a new quiz?" ${qb?'disabled':''}>${qb?'Writing…':'New quiz'}</button>`:''}</div>`
   :ST.ai?`<p class="mute">Five questions built from this topic and your notes, with an explanation after each answer.</p><button class="btn pri" data-act="mkquiz" ${qb?'disabled':''}>${qb?'Writing your quiz…':'Make my quiz'}</button>`
   :`${aiNudge('quiz')}<p class="mute">Meanwhile, check yourself: answer each research question aloud in about 30 seconds, then tick it.</p>${(p.questions||[]).map((q,i)=>`<label class="ck"><input type="checkbox" data-f="selfck" data-i="${i}" ${(r.selfcheck||[])[i]?'checked':''}><span>${esc(q)}</span></label>`).join('')}`;
- const cands=recs().filter(x=>x.id!==r.id&&taken(x)).sort((a,b)=>lastTouch(b)-lastTouch(a));
+ 
  return `<div class="wrap pad"><a class="back" href="#session">← Back to the session</a><h1 style="font-size:clamp(30px,4vw,48px);max-width:26ch;margin-bottom:12px">${esc(t.title)}</h1><div class="tags">${catTag(t.cat)}${stTag(status(r))}</div>
  <p class="lede">Test it, say it, defend it, link it. About ten minutes, and only you see the results.</p>
  <div class="rf"><section class="panel rq"><h2>Quick check</h2>${quiz}</section>
  <section class="panel"><h2>Say it simply</h2><p class="mute">Explain it to a friend in four or five sentences.</p><textarea id="rf-explain" data-f="refl.explain" rows="6">${esc(r.refl.explain)}</textarea>${ST.ai?`<p><button class="btn sm" data-act="feedback" ${fb?'disabled':''}>${fb?'Reading…':'Check my explanation'}</button></p>`:aiNudge('feedback')}${fbHTML(r.feedback)}</section>
  <section class="panel"><h2>Hold your ground</h2><p class="chal">${esc(challengeFor(r))}</p><textarea id="rf-chal" data-f="challenge" rows="5" placeholder="Your reply">${esc(r.challengeReply||'')}</textarea>${ST.ai?`<p><button class="btn sm" data-act="chal" ${cb?'disabled':''}>${cb?'Reading…':'How did I do?'}</button></p>`:aiNudge('chal')}${r.challengeVerdict?`<div class="fb"><p>${esc(r.challengeVerdict.verdict)}</p>${r.challengeVerdict.add?`<h4>Add this</h4><p>${esc(r.challengeVerdict.add)}</p>`:''}</div>`:''}</section>
- <section class="panel"><h2>Connect it</h2><p class="mute">Link this to something you already know. These links will become the paths between pages later.</p>
- ${cands.length?`<label class="lab" for="lk-to">Connects to</label><select id="lk-to">${cands.map(x=>`<option value="${esc(x.id)}">${esc(x.topic.title)}</option>`).join('')}</select><label class="lab" for="lk-note" style="margin-top:12px">How they connect</label><textarea id="lk-note" rows="3" placeholder="The idea that joins them"></textarea><p><button class="btn sm" data-act="savelink">Save connection</button></p>`:`<p class="empty">Your first connection becomes possible after your next topic.</p>`}
- ${r.links.length?`<ul class="links">${r.links.map((l,i)=>`<li><strong>${esc(l.title)}</strong><span>${esc(l.note)}</span><button class="btn sm ghost" data-act="dellink" data-i="${i}">Remove</button></li>`).join('')}</ul>`:''}</section></div>
+ ${patternReflectHTML(r)}</div>
  <div class="acts" style="margin-top:26px"><button class="btn hot" data-act="reflect" data-id="${esc(r.id)}">Record what I learnt</button></div></div>`}
 /* ---------- Synapses: the learning graph ---------- */
-const SYN_T=['yours','claude','thread','shared'];
-const SYN_L={yours:'Your connections',claude:'Found by AI',thread:'Brief threads',shared:'Shared ideas'};
+const SYN_T=['yours','pattern','claude','thread','shared'];
+const SYN_L={yours:'Your connections',pattern:'Same pattern',claude:'Found by AI',thread:'Brief threads',shared:'Shared ideas'};
 const ZHEX={L:'#8cc8ff',R:'#ff7d9e',B:'#ffd98f'};
-UI.syn={sel:null,types:new Set(SYN_T),view:'map',path:null,q:'',cache:null};
+UI.syn={sel:null,types:new Set(SYN_T),view:'map',path:null,q:'',cache:null,pat:null};
 const GENERIC=new Set('people world history today time times also into across between such other first many much make made makes making well even often still work works used using uses like based part ways become became because while where there these those which whose within without among against during under over since until about would could should might really very just than then they them their this that with from have been being were when your what some more most into only also each every both either three years year being does doing done things thing called kind kinds lot lots good great best better large small long high low make example examples research question questions topic topics idea ideas look find show shows explain understand learn learned learning'.split(' '));
 const kw=s=>new Set(norm(s||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(w=>w.length>3&&!STOP.has(w)&&!GENERIC.has(w)).map(w=>/(ss|is|us)$/.test(w)?w:w.replace(/s$/,'')));
 const summ=r=>str((r.card&&r.card.idea)||r.refl.learned||(r.pack&&r.pack.why)||r.topic.hook,240);
@@ -654,10 +652,11 @@ function sharedEdges(nodes){const docs=nodes.map(n=>{const r=n.r,p=r.pack||{};re
 function graphData(){const nodes=recs().filter(taken).map(r=>({id:r.id,r,cat:r.topic.cat,zone:ZONE[r.topic.cat]||'B',learnt:!!r.learntAt,conf:r.confidence||0}));const ids=new Set(nodes.map(x=>x.id)),E=new Map();
  const add=(a,b,type,why)=>{if(a===b||!ids.has(a)||!ids.has(b))return;const k=a<b?a+'|'+b:b+'|'+a;let e=E.get(k);if(!e){e={k,source:a<b?a:b,target:a<b?b:a,types:[],whys:[]};E.set(k,e)}if(!e.types.includes(type))e.types.push(type);if(why&&!e.whys.some(w=>w.why===why))e.whys.push({type,why})};
  for(const r of recs()){if(!taken(r))continue;for(const l of r.links||[])add(r.id,l.to,'yours',l.note);for(const x of r.synapses||[])add(r.id,x.to,'claude',x.why);for(const id of r.topic.related||[])add(r.id,id,'thread','Suggested as a related thread in the research brief.')}
+ for(const x of patternEdges().edges)add(x.a,x.b,'pattern','You saw the same pattern in both: '+PAT[x.p][1].toLowerCase()+'.');
  for(const x of sharedEdges(nodes))add(x.a,x.b,'shared','Shared ideas in your notes and briefs: '+x.words.join(', ')+'.');
  const zo={};nodes.forEach(x=>zo[x.id]=x.zone);
  const edges=[...E.values()].map(e=>Object.assign(e,{cross:(zo[e.source]==='L'&&zo[e.target]==='R')||(zo[e.source]==='R'&&zo[e.target]==='L')}));
- const order={yours:0,claude:1,thread:2,shared:3};edges.forEach(e=>e.whys.sort((a,b)=>order[a.type]-order[b.type]));return {nodes,edges}}
+ const order={yours:0,pattern:1,claude:2,thread:3,shared:4};edges.forEach(e=>e.whys.sort((a,b)=>order[a.type]-order[b.type]));return {nodes,edges}}
 const eid=x=>typeof x==='object'?x.id:x;
 const visEdges=d=>d.edges.filter(e=>e.types.some(t=>UI.syn.types.has(t))).map(e=>Object.assign(e,{type:SYN_T.find(t=>e.types.includes(t)&&UI.syn.types.has(t))}));
 function trace(a,b){const vis=visEdges(UI.syn.cache),adj={};vis.forEach(e=>{const s=eid(e.source),t=eid(e.target);(adj[s]=adj[s]||[]).push([t,e]);(adj[t]=adj[t]||[]).push([s,e])});
@@ -709,7 +708,8 @@ const hashf=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);
 function applyHL(){if(!G.nodeSel)return;const s=UI.syn.sel||G.hover,nb=new Set();if(s){nb.add(s);G.vis.forEach(e=>{if(e.source.id===s)nb.add(e.target.id);if(e.target.id===s)nb.add(e.source.id)})}
  const pk=new Set(),pn=new Set();if(UI.syn.path&&UI.syn.path.hops)UI.syn.path.hops.forEach(h=>{pk.add(h.e.k);pn.add(h.from);pn.add(h.to)});
  const q=UI.syn.q.trim().toLowerCase(),few=UI.syn.cache.nodes.length<=16,m=d=>q&&d.r.topic.title.toLowerCase().includes(q);
- const dimN=d=>(s&&!nb.has(d.id))||(pn.size&&!pn.has(d.id));
+ const pset=UI.syn.pat?new Set((patternEdges().by[UI.syn.pat])||[]):null;
+ const dimN=d=>(s&&!nb.has(d.id))||(pn.size&&!pn.has(d.id))||(pset&&!pset.has(d.id));
  G.nodeSel.classed('dim',dimN).classed('sel',d=>d.id===UI.syn.sel).classed('match',m);
  const dimE=e=>(s&&e.source.id!==s&&e.target.id!==s)||(pk.size&&!pk.has(e.k));G.linkSel.classed('dim',dimE).classed('onpath',e=>pk.has(e.k));if(G.sigSel)G.sigSel.classed('dim',dimE).classed('hot',e=>!!s&&!dimE(e));
  G.lblSel.style('display',d=>(few||nb.has(d.id)||pn.has(d.id)||m(d)||(d.learnt&&(G.deg[d.id]||0)>=2))?null:'none').classed('dim',dimN)}
@@ -725,7 +725,9 @@ function panelHTML(){const d=UI.syn.cache;if(!d)return '';const T=id=>S.records[
  const hubs=d.nodes.filter(n=>deg[n.id]).sort((a,b)=>deg[b.id]-deg[a.id]).slice(0,4),lone=d.nodes.filter(n=>!deg[n.id]).slice(0,6),br=vis.filter(e=>e.cross).slice(0,5);
  const opts=sel2=>d.nodes.map(n=>`<option value="${esc(n.id)}" ${UI.syn.path&&UI.syn.path[sel2]===n.id?'selected':''}>${esc(n.r.topic.title)}</option>`).join('');
  const P=UI.syn.path;
+ const PS=patternStats().slice(0,6);
  return `<h2>Overview</h2><p class="mute">Tap a topic to see why it connects. Drag to rearrange; scroll or pinch to zoom.</p>
+ ${PS.length?`<h3>Patterns you keep seeing</h3><ul class="glist">${PS.map(x=>`<li><button data-act="gpat" data-v="${x.p}" aria-pressed="${UI.syn.pat===x.p}"><b>${esc(PAT[x.p][1])}</b><span>${x.ids.length} topic${x.ids.length>1?'s':''} across ${x.cats} subject${x.cats>1?'s':''}${x.cats>=3?'. A pattern you can now spot anywhere.':''}</span></button></li>`).join('')}</ul>`:`<h3>Patterns</h3><p class="mute small">Tag a pattern while you research or reflect, and topics that share it light up together here.</p>`}
  ${br.length?`<h3>Across the hemispheres</h3><ul class="glist">${br.map(e=>`<li><button data-act="gsel" data-id="${esc(eid(e.source))}"><b>${esc(T(eid(e.source)))} and ${esc(T(eid(e.target)))}</b><span>${esc((e.whys[0]||{}).why||SYN_L[e.type])}</span></button></li>`).join('')}</ul>`:''}
  ${hubs.length?`<h3>Most connected</h3><ul class="glist">${hubs.map(n=>`<li><button data-act="gsel" data-id="${esc(n.id)}"><b>${esc(n.r.topic.title)}</b><span>${deg[n.id]} connection${deg[n.id]>1?'s':''}</span></button></li>`).join('')}</ul>`:''}
  ${lone.length&&d.nodes.length>1?`<h3>Loose ends</h3><ul class="glist">${lone.map(n=>`<li><button data-act="gsel" data-id="${esc(n.id)}"><b>${esc(n.r.topic.title)}</b><span>No connections yet</span></button></li>`).join('')}</ul>`:''}
@@ -820,6 +822,7 @@ Reply with only JSON:
 "outline":[{"h":"short heading","points":["2 short points"]}],
 "questions":["4 research questions; one asks for the strongest counter-argument; one asks for a concrete case"],
 "terms":[{"term":"...","hint":"a direction in at most 10 words"}],
+"patterns":["1 to 3 ids from this list that best describe the topic's underlying structure: ${PATTERNS.map(p=>p[0]+' ('+p[1]+')').join(', ')}"],
 "minutes":60}
 outline has 4 sections in this order: background, the core idea, the debate, why it matters now. minutes is 30, 60, 90 or 120: the time a curious adult needs for a solid first understanding.`}
 function deepPrompt(r){const t=r.topic,M=planMin(r),q=x=>Math.round(M*x);return `Use web search. Build a ${M}-minute self-study plan and overview on this topic for a curious adult who wants to understand it well enough to discuss it with a well-read friend.
@@ -846,7 +849,20 @@ Reply with only JSON, no text before or after:
 /* Model fallback: if one model's quota is used up, use the other one (they have separate limits). */
 const AIBLOCK={};const blocked=m=>AIBLOCK[m]&&AIBLOCK[m]>now();
 const nextReset=()=>{const d=new Date(),la=new Date(d.toLocaleString('en-US',{timeZone:'America/Los_Angeles'})),off=d-la,m=new Date(la);m.setHours(24,0,0,0);return m.getTime()+off};
-async function askTier(prompt,tier,mode,signal){if(!ST.ai)throw new AIError('unavailable','Connect an AI in Settings to use this.');const c=aiCfg(),key=S.secrets[c.provider];
+/* Web search goes only to models allowed to search. On Gemini's free tier, Gemini 3 and newer have no search allowance, while Gemini 2.x does. */
+function searchModels(c){const all=c.models||[],main=c.model,fast=c.fast||c.model;let list=[main,fast];
+ if(c.provider==='gemini'){const g2=all.filter(m=>/^gemini-2(\.\d)?-/.test(m)&&!/tts|image|audio|live|embed/.test(m)).sort((a,b)=>(/lite/.test(b)-/lite/.test(a))||b.localeCompare(a));list=[...list,...g2]}
+ return list.filter((m,i,a)=>m&&a.indexOf(m)===i&&!blocked('search:'+m)&&!blocked(m))}
+async function askSearch(prompt,signal){const c=aiCfg(),key=S.secrets[c.provider];let last;
+ for(const model of searchModels(c)){try{const out=await complete(c.provider,key,model,prompt,{mode:'search',signal});ST.aiState='ready';return Object.assign(typeof out==='string'?{text:out}:out,{model,searched:true})}
+  catch(e){last=e;if(e.code==='cancelled'||e.code==='bad_key')throw e;
+   if(['no_free_quota','search_quota','quota_day'].includes(e.code)){AIBLOCK['search:'+model]=nextReset();continue}
+   if(e.code==='rate_minute'){AIBLOCK['search:'+model]=now()+90e3;continue}
+   if(e.code==='bad_request'||e.code==='model'){AIBLOCK['search:'+model]=nextReset();continue}
+   throw e}}
+ // No model can search right now: write the plan from the model's own knowledge. Every link is still checked.
+ const out=await askTier(prompt,'main','normal',signal);return {text:typeof out==='string'?out:out.text,sources:[],searched:false,why:last&&last.message}}
+async function askTier(prompt,tier,mode,signal){if(!ST.ai)throw new AIError('unavailable','Connect an AI in Settings to use this.');if(mode==='search')return askSearch(prompt,signal);const c=aiCfg(),key=S.secrets[c.provider];
  const first=tier==='fast'?(c.fast||c.model):c.model,second=tier==='fast'?c.model:(c.fast||c.model);
  const order=[first,second].filter((m,i,a)=>m&&a.indexOf(m)===i).sort((a,b)=>blocked(a)-blocked(b));
  let last;for(const model of order){for(const md of mode==='search'&&blocked('search:'+model)?['normal']:[mode]){
@@ -860,6 +876,7 @@ function cleanTags(a){return strs(a,5,40).map(x=>x.replace(/^#/,'')).filter(x=>!
 function applyQuick(r,v){if(!v||typeof v!=='object')return;
  r.quick={gist:str(v.gist,500),outline:(Array.isArray(v.outline)?v.outline:[]).map(o=>({h:str(o&&o.h,80),points:strs(o&&o.points,3,200)})).filter(o=>o.h).slice(0,5),at:now()};
  const tg=cleanTags(v.tags);if(tg.length&&!(r.research&&r.research.state==='done'))r.tags=tg;
+ if(Array.isArray(v.patterns))r.patAI=v.patterns.filter(p=>PAT[p]).slice(0,3);
  if((!r.plan||!r.plan.user)&&PLAN_OPTS.includes(+v.minutes)&&!(r.timer&&r.timer.acc))r.plan={minutes:+v.minutes,auto:true};
  if(!r.pack||r.pack.offline){const p=cleanPack({why:v.gist,questions:v.questions,terms:v.terms,objectives:[],searches:[]},r.topic,'ai');if(!p.offline){p.quick=true;p.searches=(r.pack&&r.pack.searches)||offlinePack(r.topic).searches;r.pack=p}}
  persistRec(r)}
@@ -890,8 +907,9 @@ async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep
   r.materials=fitPlan(mats,planMin(r));r.overview=cleanOverview(v.overview);r.overview.at=now();r.overview.by=aiName();
   const tg=cleanTags(v.tags);if(tg.length)r.tags=tg;
   if(!r.pack||r.pack.offline||r.pack.quick||r.pack.by==='ai'||r.pack.by==='claude'){const p=cleanPack(Object.assign({why:(r.quick&&r.quick.gist)||(r.pack&&r.pack.why)},v,{searches:(r.pack&&r.pack.searches)||[],sources:[]}),r.topic,'ai');if(!p.offline)r.pack=p}
-  r.research={state:'done',at:now(),by:aiName(),found:k.found,kept:k.kept,checked:!!by};persistRec(r);landed(r)}
- catch(e){k.err=e;if(!(e&&e.code==='cancelled'))r.research={state:'error',at:now(),msg:aiMsg(e)};refreshTopic(r)}
+  k.tries=0;r.research={state:'done',at:now(),by:aiName(),found:k.found,kept:k.kept,checked:!!by,searched:res.searched!==false,model:res.model||''};persistRec(r);landed(r)}
+ catch(e){k.err=e;if(e&&(e.code==='rate_minute'||e.code==='busy'||e.code==='timeout')&&(k.tries||0)<3){k.tries=(k.tries||0)+1;const ms=Math.max(30,Math.min(90,(e.retryAfter||40)+5))*1000;r.research={state:'waiting',until:now()+ms,msg:aiMsg(e)};clearTimeout(k.retryT);k.retryT=setTimeout(()=>{if(S.records[r.id]&&r.research&&r.research.state==='waiting')runDeep(r,true)},ms)}
+  else if(!(e&&e.code==='cancelled'))r.research={state:'error',at:now(),msg:aiMsg(e)};refreshTopic(r)}
  finally{k.deep=null;k.step=null;refreshTopic(r)}})();return k.deep}
 /** Everything a topic needs, started as early as possible: on reveal (prefetch) and on take. */
 function prepTopic(r,full){
@@ -941,6 +959,8 @@ const TRAITS=[
  ['comeback','Comeback','Took a topic after a week or more away.','Back after a break. No backlog, no guilt, just the next thing.'],
  ['deepend','Deep end','Learnt a demanding topic.','A demanding one, finished. Future you just got more interesting.'],
  ['connector','Connector','Drew five connections by hand.','Five links drawn by hand. This is how ideas start talking to each other.'],
+ ['spotter','Pattern spotter','Saw the same pattern in three different subjects.','Same pattern, three subjects. That\u2019s not a coincidence, that\u2019s a lens.'],
+ ['bridge','Bridge builder','Connected analytic and expressive topics three times.','Three bridges between the analytic and the expressive. The interesting ideas live in between.'],
  ['diarist','Diarist','Logged ten sources in your diary.','Ten things logged. Your diary is turning into a reading list people would borrow.'],
 ];
 const TRAIT=Object.fromEntries(TRAITS.map(t=>[t[0],t]));
@@ -967,10 +987,11 @@ function updateRail(r){const el=$('#rail');if(!el)return;el.outerHTML=railHTML(r
 function railHTML(r){const k=RS[r.id]||{};
  if(k.deep){const sec=Math.floor((now()-(k.start||now()))/1000);const step=k.step==='check'?`Checking ${k.found} links`:sec<12?'Searching the web':sec<35?'Reading what it found':'Writing your overview';
   return `<div class="rail" id="rail" aria-live="polite"><span class="rail-pulse" aria-hidden="true"></span><span class="rail-txt"><b>${esc(aiName())} is researching</b><span>${step}. ${esc(k.line||(k.line=VOICE.pick(k.step==='check'?'check':'deep')))}</span></span><span class="rail-t">${Math.floor(sec/60)}:${pad2(sec%60)}</span></div>`}
- if(UI.landed===r.id&&r.research&&r.research.state==='done')return `<div class="rail done" id="rail" role="status"><span class="rail-ok" aria-hidden="true">${icon('check')}</span><span class="rail-txt"><b>${esc(r.research.by||aiName())} finished the deep read</b><span>${r.research.kept} source${r.research.kept===1?'':'s'} ${r.research.checked?'checked and kept':'found'}, overview written. Nothing you wrote was touched.</span></span><button class="btn sm" data-act="landedok">Got it</button></div>`;
+ if(UI.landed===r.id&&r.research&&r.research.state==='done')return `<div class="rail done" id="rail" role="status"><span class="rail-ok" aria-hidden="true">${icon('check')}</span><span class="rail-txt"><b>${esc(r.research.by||aiName())} finished the deep read</b><span>${r.research.kept} source${r.research.kept===1?'':'s'} ${r.research.checked?'checked and kept':'found'}, overview written${r.research.searched===false?' from its own knowledge, as live web search isn\u2019t in your plan for these models':''}. Nothing you wrote was touched.</span></span><button class="btn sm" data-act="landedok">Got it</button></div>`;
+ if(r.research&&r.research.state==='waiting'){const sec=Math.max(0,Math.round((r.research.until-now())/1000));return `<div class="rail" id="rail" aria-live="polite"><span class="rail-pulse wait" aria-hidden="true"></span><span class="rail-txt"><b>Waiting for ${esc(aiName())}\u2019s per-minute limit</b><span>Free plans allow only a few requests a minute. The deep read tries again by itself; your page keeps working meanwhile.</span></span><span class="rail-t">${Math.floor(sec/60)}:${pad2(sec%60)}</span><button class="btn sm" data-act="deepgo">Try now</button></div>`}
  if(r.research&&r.research.state==='error')return `<div class="rail err" id="rail"><span class="rail-txt"><b>The deep read didn’t finish</b><span>${esc(r.research.msg||'')}</span></span><button class="btn sm" data-act="deepgo">Try again</button></div>`;
  return '<div id="rail" hidden></div>'}
-setInterval(()=>{if(route()!=='session')return;const r=S.records[S.activeId];if(!r)return;const k=RS[r.id];if(k&&k.deep){if(Math.random()<.12)k.line=null;updateRail(r)}},1000);
+setInterval(()=>{if(route()!=='session')return;const r=S.records[S.activeId];if(!r)return;const k=RS[r.id];if(r.research&&r.research.state==='waiting'){updateRail(r);return}if(k&&k.deep){if(Math.random()<.12)k.line=null;updateRail(r)}},1000);
 function matHTML(r,m){const lg=(r.diary||[]).some(d=>d.mid===m.id);const [verb]=KIND[m.kind]||KIND.read;
  return `<li class="mat k-${m.kind}${m.search?' srch-m':''}"><a class="mat-main" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" data-act="matopen" data-mid="${esc(m.id)}"><span class="mat-ic">${kic(m.kind)}</span><span class="mat-t"><b>${esc(m.title)}</b><span>${esc(m.site||'')}${m.site?', ':''}${m.search?'search':verb.toLowerCase()} ${m.minutes} min${m.ok==='maybe'?', link not verified':''}${m.ok==='unchecked'?', unchecked':''}${m.paywall?', may be paywalled':''}</span></span></a>
  ${m.why?`<p class="mat-why">${esc(m.why)}</p>`:''}${m.search?'':`<div class="mat-acts"><button class="btn sm ${lg?'on':''}" data-act="matdone" data-mid="${esc(m.id)}" aria-pressed="${lg}">${icon('check')}${lg?'Logged':'Done'}</button><button class="btn sm ghost" data-act="matlog" data-mid="${esc(m.id)}">Log with notes</button></div>`}</li>`}
@@ -1011,7 +1032,7 @@ function vSession(){const r=S.records[S.activeId];
  ${railHTML(r)}
  <div class="cols"><div class="brief"><div class="vtog" role="tablist" aria-label="View"><button role="tab" aria-selected="${v==='sources'}" data-act="sview" data-v="sources">${kic('read')}Sources and plan</button><button role="tab" aria-selected="${v==='overview'}" data-act="sview" data-v="overview">${icon('spark')}AI overview</button></div>
   <div class="vpane" role="tabpanel">${v==='overview'?overviewHTML(r):sourcesHTML(r)}</div></div>
- <aside class="side" id="notes-panel"><label class="lab" for="notes">Research notes</label><textarea id="notes" data-f="notes" rows="13" placeholder="Claims, names, dates, and where you found them.">${esc(r.notes)}</textarea><p class="mute small" id="notesState">${r.notes?'Saved.':'Notes save as you type.'}</p>
+ <aside class="side" id="notes-panel"><label class="lab" for="notes">Research notes</label><textarea id="notes" data-f="notes" rows="13" placeholder="Claims, names, dates and where you found them. Anything that rhymes with a topic you\u2019ve done before?">${esc(r.notes)}</textarea><p class="mute small" id="notesState">${r.notes?'Saved.':'Notes save as you type.'}</p>${patternSideHTML(r)}
  <button class="btn hot wide" data-act="reflectgo">Done researching: reflect</button><button class="btn wide" data-act="reflect" data-id="${esc(r.id)}">Record what I learnt</button><button class="btn ghost wide" data-act="skiptopic" data-confirm="Retire this topic for good?">Skip this topic</button></aside></div></div>
  <div class="sbar" role="region" aria-label="Session controls"><span class="sdig" id="sdig">${clockText(r)}</span>${running?`<button class="btn sm" data-act="pause">Pause</button>`:`<button class="btn sm go" data-act="start">${elapsed(r)?'Resume':'Start'}</button>`}<a class="btn sm" href="#notes-panel" data-act="jumpnotes">Notes</a><button class="btn sm hot" data-act="reflectgo">Reflect</button></div></div>`}
 
@@ -1068,7 +1089,94 @@ function nextHTML(r){const s=stats(),last=r.topic.cat,deg=(UI.syn.cache?visEdges
  <div class="nxgrid"><button class="nx pri" data-act="nextfire"><b>Fire the next topic</b><span>Anything, any subject</span></button>
  ${rel?`<button class="nx" data-act="takeid" data-id="${esc(rel.id)}"><b>Follow the thread</b><span>${esc(rel.title.slice(0,70))}</span></button>`:unseen().some(t=>t.cat===last)?`<button class="nx" data-act="deeper" data-cat="${last}"><b>Go deeper</b><span>Another from ${esc(SHORT[last]||CAT[last])}</span></button>`:''}
  ${wide&&wide!==last?`<button class="nx" data-act="drawcat" data-cat="${wide}"><b>Go wider</b><span>Your least explored: ${esc(SHORT[wide]||CAT[wide])}</span></button>`:''}
+ ${(()=>{const tw=rhymeFor(r);return tw?`<button class="nx" data-act="cmpopen" data-a="${esc(r.id)}" data-b="${esc(tw.r.id)}"><b>Find its twin</b><span>Compare with ${esc(tw.r.topic.title.slice(0,60))}</span></button>`:''})()}
  <button class="nx" data-act="synsel" data-id="${esc(r.id)}"><b>See it in Synapses</b><span>${deg?deg+' connection'+(deg>1?'s':'')+' so far':'Find what it connects to'}</span></button></div></section>`}
+
+/* ---------- Patterns: learning to see the same structure in different places ----------
+   Research basis: comparing two cases side by side (analogical encoding) transfers far better
+   than studying each alone; naming the shared principle makes it retrievable later; building
+   your own links beats studying given ones; interleaving subjects sharpens what is similar
+   and what is not. So: name a pattern, compare two topics, say where the comparison breaks. */
+const PATTERNS=[
+ ['feedback','Feedback loop','A change feeds back on itself, amplifying or damping it.','bank runs, thermostats, viral posts'],
+ ['incentives','Incentives bend behaviour','People optimise for what is rewarded, not what was meant.','Goodhart’s law, exam teaching, MSP and paddy'],
+ ['commons','Tragedy of the commons','A shared resource is overused when each user gains privately.','groundwater, fisheries, open-plan fridges'],
+ ['network','Network effects','Each new user makes the thing more valuable for the rest.','UPI, telephones, languages'],
+ ['lockin','Path dependence','Early choices lock in later ones, even when better options appear.','QWERTY, rail gauges, city layouts'],
+ ['unintended','Unintended consequences','A fix creates a new problem somewhere else.','the cobra effect, prohibition'],
+ ['armsrace','Arms race','Rivals escalate to keep pace and end up where they started.','advertising, antibiotics, sneaker drops'],
+ ['tipping','Tipping point','Slow change crosses a threshold and the system flips.','fashion, ice sheets, revolutions'],
+ ['agent','Principal and agent','Whoever acts for you has interests of their own.','CEOs and shareholders, estate agents'],
+ ['signal','Costly signals','An expensive display proves what cheap talk cannot.','peacock tails, degrees, luxury brands'],
+ ['boom','Boom and bust','Optimism overshoots, then corrects hard.','tulips, dot-com, commodity cycles'],
+ ['power','Centre and periphery','Value flows to the centre at the edges’ expense.','empires, platforms and creators'],
+ ['tradeoff','Trade-offs','Gaining one thing means giving up another.','speed and safety, growth and equity'],
+ ['survivor','Survivorship bias','We study the winners and miss the silent losers.','wartime bombers, startup advice'],
+ ['emergence','Emergence','Simple local rules create order nobody designed.','markets, ant colonies, slang'],
+ ['diffusion','Spread and adoption','Ideas spread through networks in S-shaped curves.','memes, vaccines, smartphones'],
+ ['collective','Collective action','Everyone gains if all act, but each would rather free-ride.','climate, unions, group projects'],
+ ['selection','Selection pressure','Whatever survives the filter shapes what comes next.','evolution, algorithms, editors'],
+ ['story','Shared stories','A common story coordinates people more than facts do.','nations, brands, money'],
+ ['scarcity','Scarcity sets value','What is rare becomes precious; abundance cheapens.','diamonds, attention, water'],
+];
+const PAT=Object.fromEntries(PATTERNS.map(p=>[p[0],p]));
+const pats=r=>(r&&r.patterns||[]).filter(id=>PAT[id]);
+function patChips(r,act,sel){const on=new Set(sel||pats(r));return `<div class="pchips" role="group" aria-label="Patterns">${PATTERNS.map(([id,n,line])=>`<button type="button" class="pchip ${on.has(id)?'on':''}" data-act="${act}" data-v="${id}" aria-pressed="${on.has(id)}" title="${esc(line)}">${esc(n)}</button>`).join('')}</div>`}
+const linked=(a,b)=>(S.records[a]&&(S.records[a].links||[]).some(l=>l.to===b))||(S.records[b]&&(S.records[b].links||[]).some(l=>l.to===a));
+/** The past topic most worth comparing with this one, and why. Far analogies score higher than near ones. */
+function rhymeFor(r,skip){const mine=new Set(pats(r)),ai=new Set(r.patAI||[]),tg=new Set((r.tags||[]).map(x=>x.toLowerCase()));let best=null;
+ for(const o of recs()){if(o.id===r.id||!taken(o)||linked(r.id,o.id)||(skip&&skip.has(o.id)))continue;let sc=0,why='',pat='';
+  for(const p of pats(o))if(mine.has(p)){sc+=5;pat=p}for(const p of pats(o).concat(o.patAI||[]))if(!pat&&(mine.has(p)||ai.has(p))){sc+=2.5;pat=p}
+  if((o.synapses||[]).some(x=>x.to===r.id)||(r.synapses||[]).some(x=>x.to===o.id)){sc+=3;why='your AI spotted a link'}
+  for(const t of o.tags||[])if(tg.has(t.toLowerCase())){sc+=1.5;why=why||`both involve ${t}`}
+  if(zoneOf(o.topic.cat)!==zoneOf(r.topic.cat))sc+=1.2;if(o.topic.cat===r.topic.cat)sc-=.8;if(o.learntAt)sc+=.6;sc+=hashf(r.id+o.id)*.4;
+  if(!best||sc>best.sc)best={r:o,sc,pat,why:pat?`both may show ${PAT[pat][1].toLowerCase()}`:why}}
+ return best&&best.sc>0.5?best:null}
+/** Two topics from different corners of your map, a different pair each day. */
+function dailyPair(){const tk=recs().filter(taken);if(tk.length<2)return null;const day=ymd(now());const pairs=[];
+ for(let i=0;i<tk.length;i++)for(let j=i+1;j<tk.length;j++){const a=tk[i],b=tk[j];if(linked(a.id,b.id))continue;let sc=hashf(day+a.id+b.id);if(zoneOf(a.topic.cat)!==zoneOf(b.topic.cat))sc+=1;if(a.topic.cat!==b.topic.cat)sc+=.5;if(a.learntAt&&b.learntAt)sc+=.4;pairs.push([sc,a,b])}
+ pairs.sort((x,y)=>y[0]-x[0]);return pairs.length?{a:pairs[0][1],b:pairs[0][2]}:null}
+function patternEdges(){const by={};for(const r of recs())if(taken(r))for(const p of pats(r))(by[p]=by[p]||[]).push(r.id);const out=[];
+ for(const [p,ids] of Object.entries(by))for(let i=0;i<ids.length;i++)for(let j=i+1;j<ids.length;j++)out.push({a:ids[i],b:ids[j],p});return {by,edges:out}}
+function patternStats(){const {by}=patternEdges();return Object.entries(by).map(([p,ids])=>({p,ids,cats:new Set(ids.map(id=>S.records[id].topic.cat)).size})).sort((a,b)=>b.cats-a.cats||b.ids.length-a.ids.length)}
+function checkPatternTraits(){const st=patternStats();if(st.some(x=>x.cats>=3))unlock('spotter');
+ const cross=recs().reduce((a,r)=>a+(r.links||[]).filter(l=>S.records[l.to]&&zoneOf(S.records[l.to].topic.cat)!==zoneOf(r.topic.cat)).length,0);if(cross>=3)unlock('bridge')}
+
+/* Session sidebar: spot a pattern while you read; get pointed at its twin */
+function patternSideHTML(r){const mine=pats(r),rh=mine.length?rhymeFor(r):null;
+ return `<details class="patbox" ${mine.length||UI.patOpen?'open':''}><summary><b>Spot a pattern</b><span>${mine.length?mine.map(p=>esc(PAT[p][1])).join(', '):'Optional: what does this remind you of?'}</span></summary>
+ <p class="mute small">Underneath the details, most topics run on a handful of recurring patterns. Tap any you notice.</p>${patChips(r,'patpick')}
+ ${rh?`<div class="rhyme"><p>This rhymes with <b>${esc(rh.r.topic.title)}</b>${rh.why?`: ${esc(rh.why)}`:''}.</p><button class="btn sm" data-act="cmpopen" data-a="${esc(r.id)}" data-b="${esc(rh.r.id)}">Compare them</button></div>`:''}</details>`}
+
+/* Reflect: name the pattern, compare with a twin, say where it breaks */
+function patternReflectHTML(r){const mine=pats(r),rh=rhymeFor(r),ai=(r.patAI||[]).filter(p=>PAT[p]),showAI=UI.showPatAI===r.id;
+ const cands=recs().filter(x=>taken(x)&&x.id!==r.id).sort((a,b)=>lastTouch(b)-lastTouch(a));
+ return `<section class="panel patpanel"><h2>Find the pattern</h2><p class="mute">Comparing two topics side by side is one of the best-tested ways to make an idea transfer. Three small steps.</p>
+ <h3><span class="stepn">1</span>What is going on underneath?</h3>${patChips(r,'patpick')}
+ ${ai.length&&ST.ai?(mine.length||showAI?`<p class="mute small">${esc(aiName())} saw: ${ai.map(p=>`<b>${esc(PAT[p][1])}</b>`).join(', ')}${mine.length&&ai.some(p=>mine.includes(p))?'. You agree on some.':mine.length?'. A different read; both can be true.':''}</p>`:`<p><button class="lnkbtn" data-act="patai" data-id="${esc(r.id)}">Pick yours first, then see what ${esc(aiName())} saw</button></p>`):''}
+ <h3><span class="stepn">2</span>Compare it with another topic</h3>
+ ${cands.length?`${rh?`<p>Suggested twin: <b>${esc(rh.r.topic.title)}</b>${rh.why?` (${esc(rh.why)})`:''}. Different subjects make the best comparisons.</p>`:''}
+  <div class="acts">${rh?`<button class="btn sm pri" data-act="cmpopen" data-a="${esc(r.id)}" data-b="${esc(rh.r.id)}">Compare with this one</button>`:''}<label class="sr" for="cmp-pick">Or choose another topic</label><select id="cmp-pick" class="cmp-pick" data-f="cmp-pick"><option value="">Or choose another…</option>${cands.map(x=>`<option value="${esc(x.id)}">${esc(x.topic.title.slice(0,80))}</option>`).join('')}</select></div>`
+ :`<p class="empty">Your first comparison becomes possible after your next topic.</p>`}
+ <h3><span class="stepn">3</span>Your connections</h3>
+ ${r.links.length?`<ul class="links">${r.links.map((l,i)=>`<li><strong>${esc(l.title)}${l.pattern&&PAT[l.pattern]?` <em class="ptag">${esc(PAT[l.pattern][1])}</em>`:''}</strong><span>${esc(l.same||l.note)}</span>${l.breaks?`<span class="brk">Where it breaks: ${esc(l.breaks)}</span>`:''}<button class="btn sm ghost" data-act="dellink" data-i="${i}">Remove</button></li>`).join('')}</ul>`:'<p class="mute small">None yet. Each one becomes a path in Synapses.</p>'}</section>`}
+
+/* The compare sheet: the core exercise */
+function cmpSheetHTML(s){const d=s.data,A=S.records[d.a],B=S.records[d.b];if(!A||!B)return '<p>Topic not found.</p>';const sel=d.pattern;
+ const card=x=>`<div class="cmpcard z${zoneOf(x.topic.cat)}"><div class="cmp-art">${motif(x.topic,{size:'thumb'})}</div><div><p class="meta">${catTag(x.topic.cat)}</p><b>${esc(x.topic.title)}</b><span>${esc(summ(x).slice(0,160))}</span></div></div>`;
+ return `<h2 id="sheet-t">Compare two topics</h2><div class="cmpgrid">${card(A)}<span class="cmp-vs" aria-hidden="true">↔</span>${card(B)}</div>
+ <form data-form="cmp" novalidate><span class="lab">Which pattern do they share? (optional)</span>${patChips(null,'cmppat',sel?[sel]:[])}
+ <label class="lab" for="cmp-same">What is the same underneath?</label><textarea id="cmp-same" name="same" rows="3" maxlength="600" placeholder="In both, …">${esc(d.same||'')}</textarea>
+ <label class="lab" for="cmp-breaks">Where does the comparison break?</label><textarea id="cmp-breaks" name="breaks" rows="2" maxlength="400" placeholder="But unlike …">${esc(d.breaks||'')}</textarea>
+ <p class="mute small">Saying where it breaks is what stops a clever analogy from becoming a wrong one.</p>
+ ${s.err?`<p class="err">${esc(s.err)}</p>`:''}<div class="acts"><button class="btn pri wide">Save the connection</button></div></form>`}
+
+/* Dashboard: one pair a day from different corners of your map */
+function pairCardHTML(){const pr=dailyPair();if(!pr)return '';const made=recs().reduce((a,r)=>a+(r.links||[]).length,0);
+ return `<section class="paircard"><div class="pc-h"><h2>Connect two</h2><span class="mute small">${made?`${made} connection${made>1?'s':''} made so far`:'A new pair every day'}</span></div>
+ <p class="mute">What do these have in common underneath? There is almost always something.</p>
+ <div class="pc-pair"><button class="pc-t z${zoneOf(pr.a.topic.cat)}" data-act="entry" data-id="${esc(pr.a.id)}"><i class="zd zd-${zoneOf(pr.a.topic.cat)}"></i>${esc(pr.a.topic.title)}</button><span class="pc-plus" aria-hidden="true">+</span><button class="pc-t z${zoneOf(pr.b.topic.cat)}" data-act="entry" data-id="${esc(pr.b.id)}"><i class="zd zd-${zoneOf(pr.b.topic.cat)}"></i>${esc(pr.b.topic.title)}</button></div>
+ <div class="acts"><button class="btn pri" data-act="cmpopen" data-a="${esc(pr.a.id)}" data-b="${esc(pr.b.id)}">Find the link</button></div></section>`}
 
 /* ---------- Shell: navigation and icons ---------- */
 const ICON={
@@ -1182,6 +1290,7 @@ function vDashboard(){const s=stats(),cur=currentRec(),due=dueList(),recent=recs
    <aside class="dstats"><div class="figs"><div class="fg"><b>${s.explored}</b><span>explored</span></div><div class="fg"><b>${s.learnt}</b><span>learnt</span></div><div class="fg"><b>${fmin(s.ms)}</b><span>researching</span></div><div class="fg"><b>${s.week}</b><span>learnt this week</span></div></div>
     <div class="mini" aria-label="Topics explored by subject">${CATS.map(([k,n])=>`<i title="${esc(n)}: ${s.ex[k]}" style="--p:${s.ex[k]?Math.round(25+75*s.ex[k]/mx):0}%;--zc:var(--z${zoneOf(k).toLowerCase()})"></i>`).join('')}</div>
     <p class="mute small">${s.cats} of ${CATS.length} subjects touched. <a href="#insights">Open insights</a></p></aside></div>
+  ${pairCardHTML()}
   <div class="dcols"><section><h2>Recent topics</h2>${recent.length?`<ul class="list">${recent.map(rowHTML).join('')}</ul>`:`<p class="empty">Your first topic will appear here.</p>`}</section>
    <section><h2>Next moves</h2>${moves.length?`<ul class="moves">${moves.join('')}</ul>`:`<p class="empty">You’re all caught up.</p>`}</section></div></div>`}
 
@@ -1315,6 +1424,7 @@ function renderSheet(){const s=UI.sheet;if(!s)return;const b=$('#sheetbox');cons
   h=`<div class="sheet-top"><h2 id="sheet-t">${ST.ai?'AI is connected':'Add free AI to OMNIVORE'}</h2></div>${aiPanelHTML('sheet')}
   <div class="sheet-foot"><button class="btn wide ${ST.ai?'pri':'ghost-strong'}" data-act="ainotnow">${ST.ai?'Done':'Not now, keep using it without AI'}</button></div>`}
  else if(s.kind==='log'){h=logSheetHTML(s)}
+ else if(s.kind==='cmp'){h=cmpSheetHTML(s)}
  else if(s.kind==='change'){
   h=`<h2 id="sheet-t">Change email or passphrase</h2><p class="mute">Your data is re-locked with the new details on this device. Other devices will be signed out.</p>
   <form data-form="change" novalidate><label class="lab" for="ch-email">Email</label><input id="ch-email" name="email" type="email" autocomplete="username" required value="${esc(S.profile.email)}">
@@ -1345,6 +1455,10 @@ async function sheetSubmit(form){const s=UI.sheet;if(!s||s.busy)return;const fd=
    closeSheet();toast('New passphrase saved. You’re signed in.');render()}
   else if(form.dataset.form==='change'){if(fd['ch-new']!==fd['ch-old']){const st=C.strength(fd['ch-new'],em,S.profile.name);if(!st.ok)return bad(st.label)}
    const res=await doChange(S.profile.email,fd['ch-old'],em,fd['ch-new']);if(!res.ok)return bad(res.message);closeSheet();toast('Saved. Other devices were signed out.');render()}
+  else if(form.dataset.form==='cmp'){s.busy=false;const d=s.data,A=S.records[d.a],B=S.records[d.b];const same=(fd.same||'').trim(),breaks=(fd.breaks||'').trim();if(!A||!B)return bad('Topic not found.');if(same.length<8)return bad('Write a line on what is the same underneath.');
+   A.links=A.links||[];A.links.push({to:B.id,title:B.topic.title,note:same.slice(0,600),same:same.slice(0,600),breaks:breaks.slice(0,400),pattern:d.pattern||'',at:now()});
+   if(d.pattern){for(const x of [A,B]){x.patterns=pats(x);if(!x.patterns.includes(d.pattern))x.patterns=x.patterns.concat(d.pattern).slice(-4)}persistRec(B)}persistRec(A);
+   if(recs().reduce((a,x)=>a+(x.links||[]).length,0)>=5)unlock('connector');checkPatternTraits();UI.sheet=null;closeSheet();render();toast(breaks?'Connection saved, with where it breaks. It is now a path in Synapses.':'Connection saved. It is now a path in Synapses.')}
   else if(form.dataset.form==='log'){s.busy=false;syncLogForm();const d=s.data,e=d.e;const rr=S.records[d.free?(fd.topic||d.rid):d.rid];if(!rr)return bad('Pick a topic.');if(!e.title.trim())return bad('Give it a title.');if(e.url&&!/^https:\/\//.test(e.url))return bad('Links need to start with https://');
    if(d.editing){const i=(rr.diary||[]).findIndex(x=>x.id===e.id);if(i>=0)rr.diary[i]=Object.assign(rr.diary[i],e);persistRec(rr)}else logEntry(rr,{id:e.mid||'',title:e.title.trim(),url:e.url,kind:e.kind,site:e.site||domainOf(e.url),minutes:e.minutes||0},{date:e.date,tags:e.tags,rating:e.rating,note:e.note});
    UI.sheet=null;closeSheet();render();toast(d.editing?'Diary entry saved.':'Logged in your diary.')}
@@ -1358,7 +1472,7 @@ async function aiCheck(){const d=UI.aiDraft,key=cleanKey(d.key);d.key=key;
  try{const list=await listModels(d.p,key);if(!list.length)throw new AIError('model','This key works but has no text models available.');d.models=list;d.model=list[0].id}
  catch(e){d.err=aiMsg(e)+(e&&e.code==='network'?' Some networks block AI services.':'')}
  finally{d.busy=false;rerender()}}
-async function aiSave(){const d=UI.aiDraft;if(!d.models||!d.model)return;S.secrets=Object.assign({},S.secrets,{[d.p]:cleanKey(d.key)});S.settings.ai={provider:d.p,model:d.model,fast:pickFast(d.p,d.models)};syncAI();persist();
+async function aiSave(){const d=UI.aiDraft;if(!d.models||!d.model)return;S.secrets=Object.assign({},S.secrets,{[d.p]:cleanKey(d.key)});S.settings.ai={provider:d.p,model:d.model,fast:pickFast(d.p,d.models),models:d.models.map(m=>m.id).slice(0,60)};syncAI();persist();
  UI.aiDraft={p:d.p,key:'',models:null,model:'',busy:false,err:''};
  const cur=S.records[S.activeId];const up=cur&&taken(cur)&&!cur.learntAt&&cur.pack&&cur.pack.offline&&!cur.topic.batchId;
  if(UI.sheet&&UI.sheet.kind==='ai'){UI.sheet=null;$('#sheet').hidden=true;document.body.classList.remove('locked')}
@@ -1419,10 +1533,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'gfind':if(r)discoverFor(r);break;
  case 'gall':discoverAll();break;
  case 'gtrace':{const a=$('#gp-a').value,c=$('#gp-b').value;UI.syn.path=a===c?null:{a,b:c,hops:trace(a,c)};selectNode(null);break}
- case 'glink':if(r){const to=$('#g-lk-to').value,note=$('#g-lk-note').value.trim();if(!note){toast('Write a line on how they connect.');if(recs().reduce((a,x)=>a+(x.links||[]).length,0)>=5)unlock('connector');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});persistRec(r);toast('Connection saved.');render()}break;
+ case 'glink':if(r){const to=$('#g-lk-to').value,note=$('#g-lk-note').value.trim();if(!note){toast('Write a line on how they connect.');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});if(recs().reduce((a,x)=>a+(x.links||[]).length,0)>=5)unlock('connector');persistRec(r);toast('Connection saved.');render()}break;
  case 'qpick':if(r&&r.quiz){const q=r.quiz.qs[+b.dataset.q];if(q&&q.pick==null){q.pick=+b.dataset.o;if(r.quiz.qs.every(x=>x.pick!=null)){r.quiz.score=r.quiz.qs.filter(x=>x.pick===x.answer).length;r.quiz.doneAt=now();if(!r.reflectedAt)r.reflectedAt=now();autoSyn(r)}persistRec(r);render()}}break;
  case 'chal':if(r)judgeChallenge(r,challengeFor(r));break;
- case 'savelink':if(r){const to=$('#lk-to').value,note=$('#lk-note').value.trim();if(!note){toast('Write a line on how they connect.');if(recs().reduce((a,x)=>a+(x.links||[]).length,0)>=5)unlock('connector');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});persistRec(r);toast('Connection saved.');render()}break;
+ case 'savelink':if(r){const to=$('#lk-to').value,note=$('#lk-note').value.trim();if(!note){toast('Write a line on how they connect.');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});if(recs().reduce((a,x)=>a+(x.links||[]).length,0)>=5)unlock('connector');persistRec(r);toast('Connection saved.');render()}break;
  case 'dellink':if(r){r.links.splice(+b.dataset.i,1);persistRec(r);render()}break;
  case 'takeid':{const t=topicById(id);if(t&&!S.records[id]){const nr2=present(t);nr2.state='accepted';nr2.acceptedAt=now();S.activeId=nr2.id;UI.sview='sources';traitsOnTake(nr2);persistRec(nr2);persist('core');genPack(nr2);ignite(nr2);location.hash='session';render();scrollTo(0,0)}break}
  case 'reflect':if(r){closeDlg();S.activeId=r.id;if(!r.studied)r.studied=ymd(now());persist('core');location.hash='wrap';render()}break;
@@ -1449,13 +1563,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'import':{const t=$('#imp-text').value.trim();if(!t){toast('Choose a file or paste backup JSON first.');break}doImport(t);break}
  case 'erase':if($('#erase-text').value.trim()==='ERASE')eraseAll();else toast('Type ERASE in the box to confirm.');break;
  case 'drawmode':drawMode();break;
+ case 'patpick':{const rr=S.records[S.activeId];if(!rr)break;const v=b.dataset.v;rr.patterns=pats(rr);rr.patterns=rr.patterns.includes(v)?rr.patterns.filter(x=>x!==v):rr.patterns.concat(v).slice(-4);UI.patOpen=true;persistRec(rr);checkPatternTraits();render();break}
+ case 'patai':UI.showPatAI=b.dataset.id;render();break;
+ case 'cmpopen':openSheet('cmp',{a:b.dataset.a,b:b.dataset.b,pattern:'',same:'',breaks:''});break;
+ case 'cmppat':if(UI.sheet&&UI.sheet.kind==='cmp'){const d=UI.sheet.data;d.same=($('#cmp-same')||{}).value||d.same;d.breaks=($('#cmp-breaks')||{}).value||d.breaks;d.pattern=d.pattern===b.dataset.v?'':b.dataset.v;renderSheet()}break;
+ case 'gpat':UI.syn.pat=UI.syn.pat===b.dataset.v?null:b.dataset.v;selectNode(UI.syn.sel);break;
  case 'bfresh':UI.browse.fresh=!UI.browse.fresh;UI.browse.n=40;render();break;
  case 'bmore':UI.browse.n+=40;render();break;
  case 'hmode':UI.mode=b.dataset.v;renderHome();break;
  case 'plan':if(r){r.plan={minutes:+b.dataset.v,user:true};persistRec(r);render()}break;
  case 'sview':UI.sview=b.dataset.v;render();break;
  case 'landedok':UI.landed=null;UI.fresh=null;render();break;
- case 'deepgo':if(r&&ST.ai){r.research=null;UI.landed=null;runDeep(r,true);render()}else openSheet('ai',{ctx:'brief'});break;
+ case 'deepgo':if(r&&ST.ai){const kk=RS[r.id];if(kk){clearTimeout(kk.retryT);kk.tries=0}r.research=null;UI.landed=null;runDeep(r,true);render()}else openSheet('ai',{ctx:'brief'});break;
  case 'matopen':if(r){r.opened=(r.opened||0)+1;if(r.opened>=6)unlock('tabs');persistRec(r)}break;
  case 'matdone':{const m=r&&(r.materials||[]).find(x=>x.id===b.dataset.mid);if(!m)break;const ex=(r.diary||[]).find(d=>d.mid===m.id);
   if(ex){r.diary=r.diary.filter(d=>d!==ex);persistRec(r);toast('Removed from your diary.')}else{logEntry(r,m);toast(`Logged in your diary: ${m.title.slice(0,50)}. Tap “Log with notes” to rate it.`)}render();break}
@@ -1518,6 +1637,7 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
  else if(f==='ai-key'){UI.aiDraft.key=el.value;if(UI.aiDraft.models){UI.aiDraft.models=null;UI.aiDraft.model='';rerender()}else if(UI.aiDraft.err){UI.aiDraft.err='';}}
  else if(f==='ai-model'){UI.aiDraft.model=el.value}
  else if(f==='codeack'&&UI.sheet){UI.sheet.data.ack=el.checked;const bt=$('[data-act=codedone]');if(bt)bt.disabled=!el.checked}
+ else if(f==='cmp-pick'){const rr=S.records[S.activeId];if(rr&&el.value){const v=el.value;el.value='';openSheet('cmp',{a:rr.id,b:v,pattern:'',same:'',breaks:''})}}
  else if(f==='browse-q'){UI.browse.q=el.value;UI.browse.n=40;later('bq',render,250)}
  else if(f==='browse-cat'){UI.browse.cat=el.value;UI.browse.n=40;render()}
  else if(f==='diary-q'){UI.diary=UI.diary||{q:'',tag:''};UI.diary.q=el.value;later('dq',render)}
@@ -1529,6 +1649,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('form[data-form]
 document.addEventListener('change',e=>{const el=e.target;if(el.id==='imp-file'&&el.files&&el.files[0]){if(el.files[0].size>20e6){toast('That file is too large to be a backup.');return}const fr=new FileReader();fr.onload=()=>{$('#imp-text').value=String(fr.result);toast('Backup loaded. Press "Restore and replace".')};fr.readAsText(el.files[0])}});
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 $('#toast').addEventListener('click',hideToast);
+document.addEventListener('toggle',e=>{const t=e.target;if(t&&t.classList&&t.classList.contains('patbox'))UI.patOpen=t.open},true);
 addEventListener('keydown',e=>{
  if(e.target&&e.target.id==='lg-tag'&&(e.key==='Enter'||e.key===',')){e.preventDefault();syncLogForm();e.target.value='';renderSheet();setTimeout(()=>{const x=$('#lg-tag');x&&x.focus()},10);return}
  if(e.key==='Escape'&&!$('#sheet').hidden){closeSheet();return}
@@ -1543,7 +1664,7 @@ addEventListener('offline',()=>setStore(ACC.on?'offline':''));
 setInterval(updateClock,1000);
 /* ---------- Boot ---------- */
 setOnLog(()=>{if(route()==='settings'&&subroute()==='ai'&&!UI.sheet){const a=document.activeElement;if(!(a&&a.matches('input,textarea,select')))render()}});
-async function ensureFast(){const c=aiCfg();if(!ST.ai||c.fast)return;try{const list=await listModels(c.provider,S.secrets[c.provider]);c.fast=pickFast(c.provider,list)||c.model;persist()}catch(e){}}
+async function ensureFast(){const c=aiCfg();if(!ST.ai||(c.fast&&c.models))return;try{const list=await listModels(c.provider,S.secrets[c.provider]);c.fast=c.fast||pickFast(c.provider,list)||c.model;c.models=list.map(m=>m.id).slice(0,60);persist()}catch(e){}}
 const d3Ready=new Promise(res=>{if(window.d3)return res();addEventListener('load',()=>res(),{once:true})});
 async function initBrain(){try{const m=await import('./brain.js');BRAIN=m.createBrain({host:$('#stage'),canvas:$('#brain'),label:$('#blabel'),names:REGION_NAMES});$('#stage').classList.add('gl');
   const HOLD=['Hyperfocus. Everything else goes quiet.','Monotropism, roughly: one channel, full volume.','This is what twenty open tabs feel like from the inside.','Nothing outside this exists for a bit.'];
