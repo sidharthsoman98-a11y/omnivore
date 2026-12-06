@@ -1,7 +1,7 @@
 // OMNIVORE. Curiosity without a curriculum.
 // This file is assembled from the app's sections; edit it directly.
 import * as C from './crypto.js';
-import { PROVIDERS, ORDER, AIError, listModels, complete, parseJSON, cleanKey, keyProblem, pickFast } from './ai.js';
+import { PROVIDERS, ORDER, AIError, listModels, complete, parseJSON, cleanKey, keyProblem, pickFast, LOG as AILOG, setOnLog } from './ai.js';
 import { motif, keywords } from './motifs.js';
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -268,7 +268,7 @@ function normRec(r){r=clone(r);const t=r.timer&&typeof r.timer==='object'?r.time
  r.state=['presented','accepted','skipped'].includes(r.state)?r.state:'accepted';r.confidence=+r.confidence||0;
  r.topic.diff=+r.topic.diff||2;return r}
 function applyCore(c){if(!c)return;S.v=2;S.settings=Object.assign(fresh().settings,c.settings||{});S.settings.ai=Object.assign({provider:'',model:''},S.settings.ai||{});S.secrets=Object.assign({},c.secrets||{});S.profile=Object.assign({name:'',email:''},c.profile||{});S.pool=Array.isArray(c.pool)?c.pool.filter(validTopic):[];S.meta=Object.assign(fresh().meta,c.meta||{});S.activeId=c.activeId||null;S.savedAt=+c.savedAt||0}
-function newRec(t){return {id:t.id,topic:{id:t.id,cat:t.cat,title:t.title,diff:t.diff,hook:t.hook||'',src:t.src||'seed',batchId:t.batchId,part:t.part,related:t.related},state:'presented',presentedAt:now(),timer:{acc:0,run:null},notes:'',refl:{learned:'',surprising:'',convo:'',explain:''},confidence:0,revisions:[],revisits:[],links:[]}}
+function newRec(t){return {id:t.id,tags:(t.tags||[]).slice(0,5),topic:{id:t.id,cat:t.cat,title:t.title,diff:t.diff,hook:t.hook||'',src:t.src||'seed',batchId:t.batchId,part:t.part,related:t.related,wiki:t.wiki||''},state:'presented',presentedAt:now(),timer:{acc:0,run:null},notes:'',refl:{learned:'',surprising:'',convo:'',explain:''},confidence:0,revisions:[],revisits:[],links:[]}}
 
 /* ---------- Saving: guest (this browser) or account (encrypted vault, synced) ---------- */
 const GK='omnivore:v2:state', LK='omnivore:v1:';
@@ -399,13 +399,13 @@ const aiMsg=e=>e&&e.message&&e.code?e.message:'The AI couldn’t answer just now
 /* ---------- Weekly catalogue: approved batches are static files in /topics ---------- */
 const CATALOG={batches:{},index:{},approved:[],apSet:new Set(),byId:{},briefs:{}};
 function rebuildCatalog(){const ap=[],by={};for(const bid of Object.keys(CATALOG.batches)){for(const t of CATALOG.index[bid]||[]){by[t.id]=t;ap.push(t)}}CATALOG.approved=ap;CATALOG.apSet=new Set(ap.map(t=>t.id));CATALOG.byId=by}
-async function getJSON(u){const r=await fetch(u,{cache:'no-cache',credentials:'omit'});if(!r.ok)throw new Error(r.status);return r.json()}
+async function getJSON(u,fixed){const r=await fetch(u,{cache:fixed?'default':'no-cache',credentials:'omit'});if(!r.ok)throw new Error(r.status);return r.json()}
 async function loadCatalog(){try{const m=await getJSON('/topics/manifest.json');const list=(Array.isArray(m.batches)?m.batches:[]).filter(b=>b&&validId(b.id));
  for(const b of list)CATALOG.batches[b.id]=Object.assign({},b,{status:'approved'});
- await Promise.all(list.map(async b=>{try{const j=await getJSON(`/topics/${b.id}/topics.json`);CATALOG.index[b.id]=(Array.isArray(j.topics)?j.topics:[]).map(t=>({id:t.id,cat:t.cat,title:str(t.title,160),diff:[1,2,3].includes(+t.diff)?+t.diff:2,hook:str(t.hook,260),related:Array.isArray(t.related)?t.related.filter(validId).slice(0,4):[],src:'batch',batchId:b.id})).filter(validTopic)}catch(e){}}));
+ await Promise.all(list.map(async b=>{try{const j=await getJSON(`/topics/${b.id}/topics.json`,true);CATALOG.index[b.id]=(Array.isArray(j.topics)?j.topics:[]).map(t=>({id:t.id,cat:t.cat,title:str(t.title,160),diff:[1,2,3].includes(+t.diff)?+t.diff:2,hook:str(t.hook,260),related:Array.isArray(t.related)?t.related.filter(validId).slice(0,4):[],tags:strs(t.tags,5,40),wiki:str(t.wiki,120),src:'batch',batchId:b.id})).filter(validTopic)}catch(e){}}));
  rebuildCatalog();if(ST.loaded)render()}catch(e){}}
 async function fetchBrief(t){if(!t.batchId||!CATALOG.batches[t.batchId])return null;let b=CATALOG.briefs[t.batchId];
- if(!b){try{b=CATALOG.briefs[t.batchId]=(await getJSON(`/topics/${t.batchId}/briefs.json`)).briefs||{}}catch(e){return null}}
+ if(!b){try{b=CATALOG.briefs[t.batchId]=(await getJSON(`/topics/${t.batchId}/briefs.json`,true)).briefs||{}}catch(e){return null}}
  const x=b[t.id];return x?cleanPack(x,t,'research'):null}
 const topicById=id=>(S.records[id]&&S.records[id].topic)||SEEDMAP[id]||CATALOG.byId[id]||S.pool.find(t=>t.id===id)||null;
 const inDiscovery=id=>!!(SEEDMAP[id]||CATALOG.apSet.has(id)||S.pool.some(t=>t.id===id));
@@ -515,9 +515,9 @@ const challengeFor=r=>(r.quiz&&r.quiz.challenge)||((r.pack&&r.pack.questions)||[
 /* ---------- Discovery engine ---------- */
 function unseen(){const out=[];for(const t of SEEDS)if(!S.records[t.id])out.push(t);for(const t of S.pool)if(!S.records[t.id])out.push(t);for(const t of CATALOG.approved)if(!S.records[t.id])out.push(t);return out}
 function explored(){const c={};for(const [k] of CATS)c[k]=0;for(const r of recs())if(taken(r))c[r.topic.cat]=(c[r.topic.cat]||0)+1;return c}
-function pick(only){const pool=unseen().filter(t=>!only||t.cat===only);if(!pool.length)return null;const by={};for(const t of pool)(by[t.cat]=by[t.cat]||[]).push(t);
+function pick(only){const pool=unseen().filter(t=>!only||(typeof only==='function'?only(t):t.cat===only));if(!pool.length)return null;const by={};for(const t of pool)(by[t.cat]=by[t.cat]||[]).push(t);
  const ex=explored(),last=S.meta.lastCats||[],cats=Object.keys(by);
- const w=cats.map(c=>{let x=Math.sqrt(by[c].length)/Math.pow(1+ex[c],1.2);if(!only&&cats.length>1){if(c===last[0])x*=.05;else if(c===last[1]||c===last[2])x*=.35}return x});
+ const w=cats.map(c=>{let x=Math.sqrt(by[c].length)/Math.pow(1+ex[c],1.2);if(typeof only!=='string'&&cats.length>1){if(c===last[0])x*=.05;else if(c===last[1]||c===last[2])x*=.35}return x});
  let s=w.reduce((a,b)=>a+b,0)*rnd(),i=0;for(;i<cats.length-1;i++){s-=w[i];if(s<=0)break}
  const list=by[cats[i]];return list[Math.floor(rnd()*list.length)]}
 function present(t){const r=newRec(t);S.records[t.id]=r;S.pool=S.pool.filter(p=>p.id!==t.id);S.meta.lastCats=[t.cat,...(S.meta.lastCats||[])].slice(0,6);S.meta.drawn=(S.meta.drawn||0)+1;persistRec(r);persist('core');return r}
@@ -792,7 +792,7 @@ const RS={};const rs=id=>RS[id]||(RS[id]={});
 const WIKI=new Map();
 const wurl=t=>'https://en.wikipedia.org/wiki/'+encodeURIComponent(t.replace(/ /g,'_'));
 function wikiFor(t){if(WIKI.has(t.id))return WIKI.get(t.id);
- const q=t.title.replace(/[“”"‘’?!:]/g,' ').replace(/'s\b/g,'').replace(/\b(the idea of|why|how|what|when|who|does|do|did|is|are|was|were|should|could|can|really|actually|a bit of both|or)\b/gi,' ').replace(/\s+/g,' ').trim();
+const q=t.wiki||t.title.replace(/[“”"‘’?!:]/g,' ').replace(/'s\b/g,'').replace(/\b(the idea of|why|how|what|when|who|does|do|did|is|are|was|were|should|could|can|really|actually|a bit of both|or)\b/gi,' ').replace(/\s+/g,' ').trim();
  const p=(async()=>{const j=await (await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=8&srprop=wordcount&srsearch='+encodeURIComponent(q),{credentials:'omit',referrerPolicy:'no-referrer'})).json();
   const hits=((j.query&&j.query.search)||[]).filter(h=>!/^(List of|Index of|Outline of|Timeline of|Glossary of)|\(disambiguation\)|^\d{4} in /i.test(h.title)&&h.wordcount>300);
   if(!hits.length)return null;let sum=null;
@@ -843,8 +843,19 @@ Reply with only JSON, no text before or after:
 "contemporary":false,"dateNote":""}`}
 
 /* Running the two passes */
-async function askTier(prompt,tier,mode,signal){if(!ST.ai)throw new AIError('unavailable','Connect an AI in Settings to use this.');const c=aiCfg();
- const model=tier==='fast'?(c.fast||c.model):c.model;const out=await complete(c.provider,S.secrets[c.provider],model,prompt,{mode,signal});ST.aiState='ready';return out}
+/* Model fallback: if one model's quota is used up, use the other one (they have separate limits). */
+const AIBLOCK={};const blocked=m=>AIBLOCK[m]&&AIBLOCK[m]>now();
+const nextReset=()=>{const d=new Date(),la=new Date(d.toLocaleString('en-US',{timeZone:'America/Los_Angeles'})),off=d-la,m=new Date(la);m.setHours(24,0,0,0);return m.getTime()+off};
+async function askTier(prompt,tier,mode,signal){if(!ST.ai)throw new AIError('unavailable','Connect an AI in Settings to use this.');const c=aiCfg(),key=S.secrets[c.provider];
+ const first=tier==='fast'?(c.fast||c.model):c.model,second=tier==='fast'?c.model:(c.fast||c.model);
+ const order=[first,second].filter((m,i,a)=>m&&a.indexOf(m)===i).sort((a,b)=>blocked(a)-blocked(b));
+ let last;for(const model of order){for(const md of mode==='search'&&blocked('search:'+model)?['normal']:[mode]){
+  try{const out=await complete(c.provider,key,model,prompt,{mode:md,signal});ST.aiState='ready';return out}
+  catch(e){last=e;if(e.code==='quota_day'||e.code==='no_free_quota'){AIBLOCK[model]=e.code==='quota_day'?nextReset():now()+864e5;break}
+   if(e.code==='search_quota'){AIBLOCK['search:'+model]=nextReset();try{const out=await complete(c.provider,key,model,prompt,{mode:'normal',signal});return out}catch(e2){last=e2}}
+   if(e.code==='rate_minute'&&order.length>1)break;
+   throw e}}}
+ throw last}
 function cleanTags(a){return strs(a,5,40).map(x=>x.replace(/^#/,'')).filter(x=>!/^(idea|state|power|history|society|people|world|theory|concept|topic)$/i.test(x)).slice(0,5)}
 function applyQuick(r,v){if(!v||typeof v!=='object')return;
  r.quick={gist:str(v.gist,500),outline:(Array.isArray(v.outline)?v.outline:[]).map(o=>({h:str(o&&o.h,80),points:strs(o&&o.points,3,200)})).filter(o=>o.h).slice(0,5),at:now()};
@@ -884,10 +895,11 @@ async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep
  finally{k.deep=null;k.step=null;refreshTopic(r)}})();return k.deep}
 /** Everything a topic needs, started as early as possible: on reveal (prefetch) and on take. */
 function prepTopic(r,full){
+ clearTimeout(UI.dwellT);if(!full&&ST.ai&&!r.quick){UI.dwellT=setTimeout(()=>{if(UI.shownId===r.id&&S.records[r.id]&&S.records[r.id].state==='presented')runQuick(r)},2500)}
  wikiFor(r.topic).then(w=>{if(!w||!S.records[r.id])return;r.wiki=w;if(!(r.tags||[]).length)r.tags=wikiTags(w);if(!(r.materials||[]).length)r.materials=baseMaterials(r);persistRec(r);refreshTopic(r)});
- if(ST.ai)runQuick(r);
+ if(full&&ST.ai)runQuick(r);
  if(full&&ST.ai&&!(r.research&&r.research.state==='done'))runDeep(r)}
-function landed(r){UI.landed=r.id;UI.fresh=new Set(['sources','overview']);
+function landed(r){UI.landed=r.id;UI.fresh=new Set(['sources','overview']);clearTimeout(UI.landT);UI.landT=setTimeout(()=>{if(UI.landed===r.id){UI.landed=null;UI.fresh=null;const el=$('#rail');if(el){el.classList.add('out');setTimeout(()=>updateRail(r),400)}}},14000);
  if(route()==='session'&&S.activeId===r.id)render();
  else toast(`${aiName()} finished researching “${r.topic.title.slice(0,50)}”. ${r.research.kept} sources checked and ready.`)}
 /** Re-render only what shows a topic, without disturbing typing. */
@@ -934,9 +946,10 @@ const TRAITS=[
 const TRAIT=Object.fromEntries(TRAITS.map(t=>[t[0],t]));
 function unlock(id,ctx){S.meta.traits=S.meta.traits||{};if(S.meta.traits[id]||!TRAIT[id])return;S.meta.traits[id]=now();persist();
  const [,name,,line]=TRAIT[id];showTrait(name,line.replace('{cat}',ctx&&ctx.cat?CAT[ctx.cat]:'one subject'))}
-function showTrait(name,line){let el=$('#trait');if(!el){el=document.createElement('div');el.id='trait';el.className='trait';el.setAttribute('role','status');document.body.appendChild(el)}
- el.innerHTML=`<span class="trait-ic" aria-hidden="true"><i></i></span><span><small>Trait unlocked</small><b>${esc(name)}</b><em>${esc(line)}</em></span><a href="#insights/traits" class="trait-go">See all</a>`;
- el.classList.remove('on');void el.offsetWidth;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),7000)}
+function showTrait(name,line){let el=$('#trait');if(el)el.remove();el=document.createElement('div');el.id='trait';el.className='trait';el.setAttribute('role','status');document.body.appendChild(el);
+ el.innerHTML=`<span class="trait-ic" aria-hidden="true"><i></i></span><span><small>Trait unlocked</small><b>${esc(name)}</b><em>${esc(line)}</em></span><a href="#insights/traits" class="trait-go">See all</a><button type="button" class="trait-x" aria-label="Dismiss">\u00d7</button>`;
+ const bye=()=>{clearTimeout(el._t);el.classList.remove('on');setTimeout(()=>el.remove(),RMQ.matches?0:600)};el.querySelector('.trait-x').onclick=bye;el.querySelector('.trait-go').addEventListener('click',bye);
+ requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('on')));el._t=setTimeout(bye,6500);el.onmouseenter=()=>clearTimeout(el._t);el.onmouseleave=()=>{el._t=setTimeout(bye,2500)}}
 function traitsOnTake(r){const tk=recs().filter(taken).sort((a,b)=>(a.acceptedAt||0)-(b.acceptedAt||0));
  if(tk.length>=1)unlock('ignition');
  const last3=tk.slice(-3);if(last3.length===3&&last3.every(x=>x.topic.cat===r.topic.cat))unlock('rabbit',{cat:r.topic.cat});
@@ -1028,7 +1041,15 @@ function vDiary(){const all=allDiary(),D=UI.diary||(UI.diary={q:'',tag:''});cons
  ${Object.keys(by).sort().reverse().map(k=>`<h2 class="dmonth">${new Date(k+'-01T12:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</h2><ul class="dlist">${by[k].map(e=>`<li class="dent"><span class="dday"><b>${+e.date.slice(8,10)}</b><small>${new Date(e.date+'T12:00').toLocaleDateString('en-GB',{weekday:'short'})}</small></span><span class="dkind">${kic(e.kind)}</span>
   <span class="dbody"><span class="dtitle">${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>`:esc(e.title)}</span><span class="dmeta">${esc(e.site||'')}${e.minutes?`, ${e.minutes} min`:''}. From <button class="lnkbtn" data-act="entry" data-id="${esc(e.r.id)}">${esc(e.r.topic.title.slice(0,70))}</button></span>${e.note?`<span class="dnote">${esc(e.note)}</span>`:''}<span class="dtags">${(e.tags||[]).map(t=>`<button class="dtg" data-act="dtag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</span></span>
   <span class="dside2">${stars(e.rating||0)}<button class="btn sm ghost" data-act="logedit" data-id="${esc(e.r.id)}" data-e="${esc(e.id)}">Edit</button></span></li>`).join('')}</ul>`).join('')||'<p class="empty">Nothing matches.</p>'}`:`<div class="dempty"><p>Press <b>Done</b> on any video or reading in a session and it lands here, dated and tagged. Press <b>Log with notes</b> to rate it and say what stayed with you.</p></div>`}</div>`}
-const libTabs=cur=>`<nav class="libtabs" aria-label="Library"><a href="#library" ${cur==='library'?'aria-current="page"':''}>Topics</a><a href="#diary" ${cur==='diary'?'aria-current="page"':''}>Diary</a></nav>`;
+const libTabs=cur=>`<nav class="libtabs" aria-label="Library"><a href="#library" ${cur==='library'?'aria-current="page"':''}>My topics</a><a href="#browse" ${cur==='browse'?'aria-current="page"':''}>Browse</a><a href="#diary" ${cur==='diary'?'aria-current="page"':''}>Diary</a></nav>`;
+function vBrowse(){const B=UI.browse||(UI.browse={q:'',cat:'',n:40,fresh:false}),fw=freshWeek(),q=B.q.trim().toLowerCase();
+ let list=unseen().filter(t=>(!B.cat||t.cat===B.cat)&&(!B.fresh||(fw&&fw.isNew(t)))&&(!q||(t.title+' '+(t.hook||'')+' '+(t.tags||[]).join(' ')).toLowerCase().includes(q)));
+ list.sort((a,b)=>((fw&&fw.isNew(b))-(fw&&fw.isNew(a)))||a.title.localeCompare(b.title));const total=list.length;list=list.slice(0,B.n);
+ const counts={};unseen().forEach(t=>counts[t.cat]=(counts[t.cat]||0)+1);
+ return `<div class="wrap pad browse">${libTabs('browse')}<h1 style="font-size:clamp(34px,4vw,50px)">Browse</h1><p class="mute">${unseen().length} topics you haven\u2019t drawn yet. Firing is still the fun way in; this is for when you already know what you\u2019re in the mood for.</p>
+ <div class="ctrls"><input type="search" data-f="browse-q" id="bq" placeholder="Search titles, hooks and concepts" value="${esc(B.q)}" aria-label="Search topics"><select data-f="browse-cat" aria-label="Subject"><option value="">All subjects</option>${CATS.map(([k,n])=>`<option value="${k}" ${B.cat===k?'selected':''}>${esc(n)} (${counts[k]||0})</option>`).join('')}</select>${fw&&fw.left?`<button class="chip" data-act="bfresh" aria-pressed="${B.fresh}">New this week<em>${fw.left}</em></button>`:''}</div>
+ ${total?`<ul class="blist">${list.map(t=>`<li class="z${zoneOf(t.cat)}"><div class="bl-art">${motif(t,{size:'thumb'})}</div><div class="bl-t"><p class="meta">${catTag(t.cat)}${tag(DIFF[t.diff])}${fw&&fw.isNew(t)?'<span class="tag newtag">New</span>':''}</p><b>${esc(t.title)}</b><span>${esc(t.hook||'')}</span></div><button class="btn sm" data-act="takeid" data-id="${esc(t.id)}">Take it</button></li>`).join('')}</ul>
+ ${total>list.length?`<p class="acts"><button class="btn" data-act="bmore">Show more (${total-list.length} left)</button></p>`:''}`:'<p class="empty">Nothing matches. Try another word or subject.</p>'}</div>`}
 function logSheetHTML(s){const d=s.data,e=d.e;return `<h2 id="sheet-t">${d.isNew?'Log something':'Log it'}</h2><p class="mute">${esc(d.topicTitle||'')}</p>
  <form data-form="log" novalidate>${d.free?`<label class="lab" for="lg-url">Link (optional)</label><input id="lg-url" name="url" type="url" inputmode="url" placeholder="https://" value="${esc(e.url||'')}">`:''}
  <label class="lab" for="lg-title">Title</label><input id="lg-title" name="title" required value="${esc(e.title||'')}" maxlength="200">
@@ -1096,7 +1117,7 @@ function heroHTML(s){const u=unseen().length,cur=currentRec();
   <p class="hero-sub">${esc(heroLine())}</p>${modeChips()}
   <div class="dock"><button class="fire" data-act="drawmode" aria-keyshortcuts="F" ${!ST.loaded||spinning?'disabled':''}><span class="fire-core" aria-hidden="true"></span><span>${spinning?'Firing…':'Fire a topic'}</span></button><a class="btn dk" href="#dashboard">Go to dashboard</a></div>
   ${cur?`<button class="resume" data-act="cont" data-id="${esc(cur.id)}"><span class="zd zd-${zoneOf(cur.topic.cat)}"></span><span>Continue <b>${esc(cur.topic.title)}</b>${elapsed(cur)?`, ${fmin(elapsed(cur))} in`:''}</span></button>`:''}
-  <p class="hero-note">${!ST.loaded?'Opening your archive…':`${u} topics waiting across ${CATS.length} subjects. Tap a region of the brain to draw from it.`}</p>
+  <p class="hero-note">${!ST.loaded?'Opening your archive…':`${(()=>{const fw=freshWeek();return fw&&fw.total?`${fw.total} new topics arrived ${new Date(fw.at).toLocaleDateString('en-GB',{weekday:'long'})}. `:''})()}${u} topics waiting across ${CATS.length} subjects. Tap a region of the brain to draw from it.`}</p>
   ${ACC.on&&!ST.ai&&aiTipsOn()?`<p class="hero-acct hero-ai">${icon('spark')}<span>Briefs are starter versions for now. <button class="lnkbtn" data-act="aiopen" data-ctx="home">Add free AI</button> for full ones.</span></p>`:''}
   ${!ACC.on&&ST.storage?`<p class="hero-acct">Using this browser only. <button class="lnkbtn" data-act="signup">Create an account</button> to keep your notes encrypted and on every device, or <button class="lnkbtn" data-act="signin">sign in</button>.</p>`:''}
  </div>`}
@@ -1129,10 +1150,13 @@ function spin(target){if(BRAIN)return BRAIN.fire(target);return new Promise(res=
  let n=0;const steps=15;const tick=()=>{n++;markWall(n>=steps?target:keys[Math.floor(rnd()*keys.length)]);if(n>=steps)return setTimeout(res,320);setTimeout(tick,32+n*n*.6)};tick()})}
 const markWall=k=>$$('#wall li').forEach(li=>li.classList.toggle('hit',li.dataset.cat===k));
 
-function modeChips(){if(!recs().some(taken))return '';const last=(S.meta.lastCats||[])[0],ex=explored(),wide=CATS.map(c=>c[0]).filter(k=>unseen().some(t=>t.cat===k)).sort((a,b)=>ex[a]-ex[b])[0];const m=UI.mode||'any';
+function freshWeek(){let best=null;for(const b of Object.values(CATALOG.batches)){const w=b.week||b.id;if(b.createdAt&&now()-b.createdAt<8*DAY&&(!best||b.createdAt>best.at))best={week:w,at:b.createdAt}}
+ if(!best)return null;const isNew=t=>!!t.batchId&&((CATALOG.batches[t.batchId]||{}).week||t.batchId)===best.week;const left=unseen().filter(isNew);
+ const total=Object.values(CATALOG.batches).filter(b=>(b.week||b.id)===best.week).reduce((a,b)=>a+(+b.count||0),0);return {week:best.week,at:best.at,isNew,left:left.length,total}}
+function modeChips(){const fw=freshWeek();if(!recs().some(taken)&&!(fw&&fw.left))return '';const last=(S.meta.lastCats||[])[0],ex=explored(),wide=CATS.map(c=>c[0]).filter(k=>unseen().some(t=>t.cat===k)).sort((a,b)=>ex[a]-ex[b])[0];const m=UI.mode||'any';
  const opt=(k,l,sub)=>`<button type="button" role="radio" aria-checked="${m===k}" data-act="hmode" data-v="${k}"><b>${l}</b>${sub?`<span>${esc(sub)}</span>`:''}</button>`;
- return `<div class="modes" role="radiogroup" aria-label="What to fire">${last&&unseen().some(t=>t.cat===last)?opt('deep','Deeper',SHORT[last]):''}${opt('any','Surprise me','')}${wide?opt('wide','Wider',SHORT[wide]):''}</div>`}
-function drawMode(){const m=UI.mode||'any';if(m==='deep'){const c=(S.meta.lastCats||[])[0];return onDraw(unseen().some(t=>t.cat===c)?c:undefined)}
+ return `<div class="modes" role="radiogroup" aria-label="What to fire">${last&&unseen().some(t=>t.cat===last)?opt('deep','Deeper',SHORT[last]):''}${opt('any','Surprise me','')}${fw&&fw.left?opt('new','New this week',fw.left+' waiting'):''}${wide?opt('wide','Wider',SHORT[wide]):''}</div>`}
+function drawMode(){const m=UI.mode||'any';if(m==='new'){const fw=freshWeek();if(fw&&fw.left)return onDraw(fw.isNew)}if(m==='deep'){const c=(S.meta.lastCats||[])[0];return onDraw(unseen().some(t=>t.cat===c)?c:undefined)}
  if(m==='wide'){const ex=explored(),w=CATS.map(c=>c[0]).filter(k=>unseen().some(t=>t.cat===k)).sort((a,b)=>ex[a]-ex[b])[0];return onDraw(w)}return onDraw()}
 /* ---------- Dashboard ---------- */
 function greeting(){const h=new Date().getHours();return h<5?'Up late':h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
@@ -1163,6 +1187,15 @@ function vDashboard(){const s=stats(),cur=currentRec(),due=dueList(),recent=recs
 
 /* ---------- AI connect (Settings and onboarding) ---------- */
 function aiTiles(){const d=UI.aiDraft;return `<div class="aipick" role="radiogroup" aria-label="AI provider">${ORDER.map(k=>{const p=PROVIDERS[k];return `<button type="button" role="radio" class="aitile ${d.p===k?'on':''}" aria-checked="${d.p===k}" data-act="aip" data-v="${k}"><b>${esc(p.name)}</b><span>${esc(p.by)}</span>${k==='gemini'?'<em>Free tier</em>':''}</button>`}).join('')}</div>`}
+function aiHealthHTML(){const c=aiCfg(),today=new Date().toDateString(),L=AILOG.filter(x=>new Date(x.at).toDateString()===today);
+ const by={};L.forEach(x=>{const k=x.model||'(listing models)';by[k]=by[k]||{n:0,bad:0};by[k].n++;if(x.code)by[k].bad++});
+ const lastBad=AILOG.find(x=>x.code&&x.code!=='cancelled');const bl=Object.keys(AIBLOCK).filter(blocked);
+ return `<div class="aihealth"><h3 class="ai-h">How your AI is doing</h3>
+ <p class="mute small">Main model for research plans: <b>${esc(c.model)}</b>. Quick model for outlines, quizzes and feedback: <b>${esc(c.fast||c.model)}</b>. If one hits its limit, OMNIVORE switches to the other.</p>
+ ${Object.keys(by).length?`<table class="ahtab"><thead><tr><th>Model</th><th>Requests today on this device</th><th>Refused</th></tr></thead><tbody>${Object.entries(by).map(([m,v])=>`<tr><td>${esc(m)}</td><td>${v.n}</td><td>${v.bad||''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute small">No requests yet today on this device.</p>'}
+ ${bl.length?`<p class="note">Paused until the limit resets: ${bl.map(m=>esc(m.replace('search:','web search on '))).join(', ')}.</p>`:''}
+ ${lastBad?`<p class="mute small"><b>Last problem</b>, ${new Date(lastBad.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})}: ${esc(lastBad.msg)}</p>`:''}
+ ${c.provider==='gemini'?`<p class="mute small">Limits apply per Google Cloud project, not per key, and differ by model. <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener noreferrer">See your limits in AI Studio</a>.</p>`:''}</div>`}
 function aiConnectHTML(ctx){const d=UI.aiDraft,c=aiCfg(),P=PROVIDERS[d.p],connected=ST.ai;
  const cur=connected?`<div class="aicur"><span class="ok-dot" aria-hidden="true"></span><p>Connected to <b>${esc(PROVIDERS[c.provider].name)}</b>, model <b>${esc(c.model)}</b>. Your key is ${ACC.on?'stored in your encrypted vault':'saved in this browser'}.</p><div class="acts"><button class="btn sm" data-act="aitestnow">Test it</button><button class="btn sm ghost" data-act="aiforget" data-confirm="Remove the key?">Remove key</button></div></div>`:'';
  return `${cur}${ctx==='panel'?'':(connected?'<p class="mute small">Switch provider or model:</p>':'')+aiTiles()}
@@ -1221,7 +1254,7 @@ function vSettings(sub){const n=recs().length,u=unseen().length;
  ${ST.err?`<p class="note">${esc(ST.err)}</p>`:''}
  <div class="setgrid"><nav class="setnav" aria-label="Settings sections">${NAV.map(([k,l,d])=>`<a href="#settings/${k}" ${k===tab?'aria-current="page"':''}><b>${l}</b><span>${esc(d)}</span></a>`).join('')}</nav><div class="setbody">
  <section class="sset"${show('account')} id="s-account"><h2>Account</h2>${acct}</section>
- <section class="sset"${show('ai')} id="s-ai"><h2>AI</h2>${aiPanelHTML('settings')}</section>
+ <section class="sset"${show('ai')} id="s-ai"><h2>AI</h2>${aiPanelHTML('settings')}${ST.ai?aiHealthHTML():''}</section>
  <section class="sset"${show('prefs')} id="s-prefs"><h2>Preferences</h2>
   <span class="lab">Appearance</span><div class="seg3" role="radiogroup" aria-label="Appearance">${THEMES.map(t=>`<button type="button" role="radio" aria-checked="${(S.settings.theme||'system')===t}" data-act="theme" data-v="${t}">${TLAB[t]}</button>`).join('')}</div>
   <label class="ck"><input type="checkbox" data-f="set-rev" ${S.settings.revisions?'checked':''}><span>Gentle revisit prompts 2, 7 and 30 days after I learn a topic</span></label>
@@ -1335,8 +1368,8 @@ async function aiTestNow(){try{toast('Asking '+aiName()+'…');const v=await ask
 const rerender=()=>{if(UI.sheet)renderSheet();if(route()==='settings')render()};
 
 /* ---------- Routing and rendering ---------- */
-const VIEWS={diary:vDiary,dashboard:vDashboard,synapses:vSynapses,reflect:vReflect,session:vSession,wrap:vWrap,library:vLibrary,entry:vEntry,insights:vInsights,settings:vSettings};
-const NAVOF={diary:'library',home:'home',dashboard:'dashboard',synapses:'synapses',reflect:'session',session:'session',wrap:'session',library:'library',entry:'library',insights:'insights',settings:'settings'};
+const VIEWS={browse:vBrowse,diary:vDiary,dashboard:vDashboard,synapses:vSynapses,reflect:vReflect,session:vSession,wrap:vWrap,library:vLibrary,entry:vEntry,insights:vInsights,settings:vSettings};
+const NAVOF={browse:'library',diary:'library',home:'home',dashboard:'dashboard',synapses:'synapses',reflect:'session',session:'session',wrap:'session',library:'library',entry:'library',insights:'insights',settings:'settings'};
 const route=()=>{const h=location.hash.slice(1).split('/')[0];return VIEWS[h]||h==='home'?h:'home'};
 const subroute=()=>location.hash.slice(1).split('/')[1]||'';
 let lastRoute=null;
@@ -1363,7 +1396,8 @@ function updateClock(){if(route()!=='session')return;const r=S.records[S.activeI
  $$('.seg').forEach((seg,i)=>{const [a,b]=P[i];seg.querySelector('i').style.width=Math.max(0,Math.min(1,(m-a)/(b-a)))*100+'%';seg.classList.toggle('now',m>=a&&m<b)});
  const sub=$('#digsub');if(sub)sub.textContent=m>=M?overLine(m,M):r.timer.run?`${P.find(p=>m>=p[0]&&m<p[1])[3]}.`:elapsed(r)?'Paused.':`${M} minutes, four phases. Change the plan above if you need longer.`;
  if(m>=2*M&&r.timer.run)unlock('hyper');}
-let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4600)}
+let toastT,toastH;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;t.classList.remove('out');clearTimeout(toastT);clearTimeout(toastH);toastT=setTimeout(hideToast,Math.min(9000,3200+m.length*30))}
+function hideToast(){const t=$('#toast');if(!t||t.hidden)return;t.classList.add('out');clearTimeout(toastH);toastH=setTimeout(()=>{t.hidden=true;t.classList.remove('out')},RMQ.matches?0:260)}
 /* ---------- Events ---------- */
 document.addEventListener('submit',e=>e.preventDefault());
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;
@@ -1415,6 +1449,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'import':{const t=$('#imp-text').value.trim();if(!t){toast('Choose a file or paste backup JSON first.');break}doImport(t);break}
  case 'erase':if($('#erase-text').value.trim()==='ERASE')eraseAll();else toast('Type ERASE in the box to confirm.');break;
  case 'drawmode':drawMode();break;
+ case 'bfresh':UI.browse.fresh=!UI.browse.fresh;UI.browse.n=40;render();break;
+ case 'bmore':UI.browse.n+=40;render();break;
  case 'hmode':UI.mode=b.dataset.v;renderHome();break;
  case 'plan':if(r){r.plan={minutes:+b.dataset.v,user:true};persistRec(r);render()}break;
  case 'sview':UI.sview=b.dataset.v;render();break;
@@ -1482,6 +1518,8 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
  else if(f==='ai-key'){UI.aiDraft.key=el.value;if(UI.aiDraft.models){UI.aiDraft.models=null;UI.aiDraft.model='';rerender()}else if(UI.aiDraft.err){UI.aiDraft.err='';}}
  else if(f==='ai-model'){UI.aiDraft.model=el.value}
  else if(f==='codeack'&&UI.sheet){UI.sheet.data.ack=el.checked;const bt=$('[data-act=codedone]');if(bt)bt.disabled=!el.checked}
+ else if(f==='browse-q'){UI.browse.q=el.value;UI.browse.n=40;later('bq',render,250)}
+ else if(f==='browse-cat'){UI.browse.cat=el.value;UI.browse.n=40;render()}
  else if(f==='diary-q'){UI.diary=UI.diary||{q:'',tag:''};UI.diary.q=el.value;later('dq',render)}
  else if(f==='set-aitips'){S.settings.aiTips=el.checked;persist();render()}
  else if(f==='set-airemind'){S.settings.aiRemind=el.checked;persist()}
@@ -1490,6 +1528,7 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
 document.addEventListener('submit',e=>{const f=e.target.closest('form[data-form]');if(f){e.preventDefault();sheetSubmit(f)}});
 document.addEventListener('change',e=>{const el=e.target;if(el.id==='imp-file'&&el.files&&el.files[0]){if(el.files[0].size>20e6){toast('That file is too large to be a backup.');return}const fr=new FileReader();fr.onload=()=>{$('#imp-text').value=String(fr.result);toast('Backup loaded. Press "Restore and replace".')};fr.readAsText(el.files[0])}});
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
+$('#toast').addEventListener('click',hideToast);
 addEventListener('keydown',e=>{
  if(e.target&&e.target.id==='lg-tag'&&(e.key==='Enter'||e.key===',')){e.preventDefault();syncLogForm();e.target.value='';renderSheet();setTimeout(()=>{const x=$('#lg-tag');x&&x.focus()},10);return}
  if(e.key==='Escape'&&!$('#sheet').hidden){closeSheet();return}
@@ -1503,6 +1542,7 @@ addEventListener('online',()=>{setStore();if(ACC.dirty)saveNow();else if(ACC.on)
 addEventListener('offline',()=>setStore(ACC.on?'offline':''));
 setInterval(updateClock,1000);
 /* ---------- Boot ---------- */
+setOnLog(()=>{if(route()==='settings'&&subroute()==='ai'&&!UI.sheet){const a=document.activeElement;if(!(a&&a.matches('input,textarea,select')))render()}});
 async function ensureFast(){const c=aiCfg();if(!ST.ai||c.fast)return;try{const list=await listModels(c.provider,S.secrets[c.provider]);c.fast=pickFast(c.provider,list)||c.model;persist()}catch(e){}}
 const d3Ready=new Promise(res=>{if(window.d3)return res();addEventListener('load',()=>res(),{once:true})});
 async function initBrain(){try{const m=await import('./brain.js');BRAIN=m.createBrain({host:$('#stage'),canvas:$('#brain'),label:$('#blabel'),names:REGION_NAMES});$('#stage').classList.add('gl');

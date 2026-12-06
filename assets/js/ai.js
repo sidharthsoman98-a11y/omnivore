@@ -40,21 +40,86 @@ export function keyProblem(k) {
 }
 
 export class AIError extends Error {
-  constructor(code, message, status) { super(message); this.code = code; this.status = status; }
+  constructor(code, message, status, extra) { super(message); this.code = code; this.status = status; Object.assign(this, extra || {}); }
 }
 
-function friendly(provider, status, text) {
+/** Reads a provider's error body: which limit was hit, for which model, and when to retry. */
+export function quotaInfo(text) {
+  let j = null; try { j = JSON.parse(text); } catch {}
+  const err = (j && j.error) || {}, msg = String(err.message || text || '');
+  const info = { msg: msg.slice(0, 600), retryAfter: 0, kind: '', model: '', limit: null, metric: '' };
+  for (const d of Array.isArray(err.details) ? err.details : []) {
+    if (/RetryInfo/.test(d['@type'] || '') && d.retryDelay) info.retryAfter = Math.ceil(parseFloat(d.retryDelay) || 0);
+    for (const v of (d.violations || [])) {
+      const id = String(v.quotaId || ''), m = String(v.quotaMetric || '');
+      info.metric = info.metric || m;
+      if (v.quotaDimensions && v.quotaDimensions.model) info.model = v.quotaDimensions.model;
+      if (v.quotaValue != null) info.limit = +v.quotaValue;
+      const k = /PerDay/i.test(id) ? 'day' : /PerMinute/i.test(id) ? 'minute' : '';
+      if (k && (!info.kind || k === 'day')) info.kind = k;
+      if (/search|grounding/i.test(id + m)) info.kind = 'search';
+    }
+  }
+  const lm = msg.match(/limit:\s*(\d+)/); if (lm && info.limit == null) info.limit = +lm[1];
+  const mm = msg.match(/model:\s*([\w.\-]+)/); if (mm && !info.model) info.model = mm[1].replace(/[.\-]+$/, '');
+  const rm = msg.match(/retry in ([\d.]+)s/i); if (rm && !info.retryAfter) info.retryAfter = Math.ceil(+rm[1]);
+  if (!info.kind) info.kind = /per ?day|daily/i.test(msg) ? 'day' : /per ?minute/i.test(msg) ? 'minute' : '';
+  // Gemini's generic quota message mentions billing too, so only an explicit code or credit wording counts.
+  if (/insufficient_quota/.test(String(err.code || '') + String(err.type || '')) || /credit balance is too low|insufficient_quota/i.test(msg)) info.kind = 'credit';
+  return info;
+}
+
+function friendly(provider, status, text, model) {
   const n = PROVIDERS[provider].name;
   if (status === 401 || status === 403) return new AIError('bad_key', `${n} rejected the key. Check it, or create a new one.`, status);
   if (status === 404) return new AIError('model', `${n} doesn’t offer that model to your key. Pick another model in Settings.`, status);
-  if (status === 429) return new AIError('rate_limited', `${n} says you’ve hit a rate limit or run out of credit. Wait a minute, or check your plan.`, status);
+  if (status === 429) {
+    const q = quotaInfo(text), m = q.model || model || 'this model', extra = { quota: q, retryAfter: q.retryAfter, model: m };
+    if (q.limit === 0) return new AIError('no_free_quota', `${m} isn’t included in your ${n} plan (its limit is 0). Choose Gemini 2.5 Flash or Flash-Lite in Settings, or turn on billing for the key’s project.`, status, extra);
+    if (q.kind === 'credit') return new AIError('billing', `${n} says the account has no credit left. Add credit or check the project the key belongs to.`, status, extra);
+    if (q.kind === 'search') return new AIError('search_quota', `${n} has used up today’s web-search allowance for ${m}. Plans will be built without live search until it resets.`, status, extra);
+    if (q.kind === 'day') return new AIError('quota_day', `${m} has reached its daily request limit${q.limit ? ` (${q.limit} a day)` : ''}. It resets at midnight Pacific time (1:30 pm in India). Other models have separate limits.`, status, extra);
+    return new AIError('rate_minute', `${n} is limiting requests per minute for ${m}${q.retryAfter ? `. Ready again in about ${q.retryAfter} seconds` : '. Wait a minute and try again'}.`, status, extra);
+  }
   if (status === 400 && /credit|billing|balance/i.test(text)) return new AIError('billing', `${n} needs credit on your account before it will answer.`, status);
   if (status === 400) return new AIError('bad_request', `${n} couldn’t handle that request. Try another model.`, status);
+  if (status === 503 || status === 529) return new AIError('busy', `${n} is overloaded right now. Try again shortly.`, status);
   if (status >= 500) return new AIError('busy', `${n} is busy right now. Try again shortly.`, status);
   return new AIError('failed', `${n} didn’t answer (error ${status}).`, status);
 }
 
-async function call(provider, url, init, timeoutMs = 90000, outerSignal) {
+/* Pacing: at most two requests in flight per provider, spaced out, so the app never
+   bursts past a free tier's per-minute limit on its own. */
+const LANES = {};
+async function slot(p) {
+  const L = LANES[p] || (LANES[p] = { busy: 0, last: 0, q: [] });
+  if (L.busy >= 2) await new Promise(r => L.q.push(r));
+  L.busy++;
+  const gap = 900 - (Date.now() - L.last); if (gap > 0) await new Promise(r => setTimeout(r, gap));
+  L.last = Date.now();
+  return () => { L.busy--; const n = L.q.shift(); if (n) n(); };
+}
+/** A small log of recent calls on this device, for the AI health panel. */
+export const LOG = [];
+export let onLog = null;
+export function setOnLog(fn) { onLog = fn; }
+const sleep = (ms, signal) => new Promise((res, rej) => { const t = setTimeout(res, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); rej(new AIError('cancelled', 'Stopped.')); }, { once: true }); });
+
+async function call(provider, url, init, timeoutMs = 90000, outerSignal, model) {
+  for (let attempt = 0; ; attempt++) {
+    const done = await slot(provider), t0 = Date.now(); let released = false;
+    try { const j = await once(provider, url, init, timeoutMs, outerSignal, model); rec(provider, model, t0, ''); return j; }
+    catch (e) {
+      rec(provider, model, t0, e.code, e.message);
+      const wait = e.code === 'rate_minute' ? Math.max(4, e.retryAfter || 20) : e.code === 'busy' ? 3 : 0;
+      if (attempt === 0 && wait && wait <= 35) { released = true; done(); await sleep(wait * 1000, outerSignal); continue; }
+      throw e;
+    } finally { if (!released) done(); }
+  }
+}
+function rec(p, model, t0, code, msg) { LOG.unshift({ at: Date.now(), p, model: model || '', ms: Date.now() - t0, code, msg: code ? String(msg || '').slice(0, 300) : '' }); LOG.length = Math.min(LOG.length, 60); if (onLog) try { onLog(LOG[0]); } catch {} }
+
+async function once(provider, url, init, timeoutMs, outerSignal, model) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
   if (outerSignal) outerSignal.addEventListener('abort', () => ctl.abort(), { once: true });
@@ -68,7 +133,7 @@ async function call(provider, url, init, timeoutMs = 90000, outerSignal) {
     throw new AIError('network', `Couldn’t reach ${PROVIDERS[provider].name}. Check your connection.`);
   }
   clearTimeout(t);
-  if (!res.ok) { let txt = ''; try { txt = await res.text(); } catch {} throw friendly(provider, res.status, txt); }
+  if (!res.ok) { let txt = ''; try { txt = await res.text(); } catch {} throw friendly(provider, res.status, txt, model); }
   return res.json();
 }
 
@@ -136,12 +201,12 @@ export async function complete(p, key, model, prompt, { signal, json = true, mod
     if (search) body.tools = [{ google_search: {} }];
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
     let j;
-    try { j = await call(p, url, { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, search ? 150000 : 90000, signal); }
+    try { j = await call(p, url, { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, search ? 150000 : 90000, signal, model); }
     catch (e) {
       if (e.code !== 'bad_request') throw e;
       // Older or newer models may reject a thinking setting or the search tool: retry plainly.
       delete gen.thinkingConfig; delete body.tools; if (json) gen.responseMimeType = 'application/json';
-      j = await call(p, url, { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 90000, signal);
+      j = await call(p, url, { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 90000, signal, model);
     }
     const c = (j.candidates || [])[0];
     if (!c && j.promptFeedback && j.promptFeedback.blockReason) throw new AIError('blocked', 'Gemini declined to answer this one. Try again or use another model.');
@@ -154,8 +219,8 @@ export async function complete(p, key, model, prompt, { signal, json = true, mod
     const body = { model, max_tokens: maxTokens || (quick ? 1500 : 8000), messages: [{ role: 'user', content: prompt }] };
     if (search) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }];
     let j;
-    try { j = await call(p, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, search ? 150000 : 90000, signal); }
-    catch (e) { if (e.code !== 'bad_request' || !search) throw e; delete body.tools; j = await call(p, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 90000, signal); }
+    try { j = await call(p, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, search ? 150000 : 90000, signal, model); }
+    catch (e) { if (e.code !== 'bad_request' || !search) throw e; delete body.tools; j = await call(p, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 90000, signal, model); }
     const blocks = j.content || [];
     const text = blocks.filter(x => x.type === 'text').map(x => x.text).join('');
     if (!search) return text;
@@ -166,7 +231,7 @@ export async function complete(p, key, model, prompt, { signal, json = true, mod
   // OpenAI: the Responses API carries web search; Chat Completions is the fallback.
   if (search) {
     try {
-      const j = await call(p, 'https://api.openai.com/v1/responses', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify({ model, input: prompt, tools: [{ type: 'web_search' }] }) }, 150000, signal);
+      const j = await call(p, 'https://api.openai.com/v1/responses', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify({ model, input: prompt, tools: [{ type: 'web_search' }] }) }, 150000, signal, model);
       let text = ''; const sources = [];
       for (const o of j.output || []) if (o.type === 'message') for (const c of o.content || []) if (c.type === 'output_text') { text += c.text || ''; for (const a of c.annotations || []) if (a.type === 'url_citation' && a.url) sources.push({ url: a.url, title: a.title || '' }); }
       return { text, sources, queries: [] };
@@ -175,8 +240,8 @@ export async function complete(p, key, model, prompt, { signal, json = true, mod
   const body = { model, messages: [{ role: 'user', content: prompt }] };
   if (quick && /^(o\d|gpt-5)/.test(model)) body.reasoning_effort = 'minimal';
   let j;
-  try { j = await call(p, 'https://api.openai.com/v1/chat/completions', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 120000, signal); }
-  catch (e) { if (e.code !== 'bad_request' || !body.reasoning_effort) throw e; delete body.reasoning_effort; j = await call(p, 'https://api.openai.com/v1/chat/completions', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 120000, signal); }
+  try { j = await call(p, 'https://api.openai.com/v1/chat/completions', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 120000, signal, model); }
+  catch (e) { if (e.code !== 'bad_request' || !body.reasoning_effort) throw e; delete body.reasoning_effort; j = await call(p, 'https://api.openai.com/v1/chat/completions', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 120000, signal, model); }
   const text = ((j.choices || [])[0] || {}).message?.content || '';
   return search ? { text, sources: [], queries: [] } : text;
 }

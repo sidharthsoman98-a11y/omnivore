@@ -1,0 +1,37 @@
+{
+ "batchId": "w2026-12-13-p1",
+ "week": "w2026-12-13",
+ "createdAt": 1796597108321,
+ "topics": [
+  {
+   "id": "w20261213-why-stepwells-were-built-like-inverted-temples",
+   "cat": "art",
+   "title": "Why stepwells were built like inverted temples",
+   "diff": 1,
+   "hook": "Gujarat and Rajasthan dug ornate staircases down to water, turning a necessity into sacred architecture.",
+   "related": [],
+   "tags": [
+    "Stepwell",
+    "Rani ki vav",
+    "Chand Baori"
+   ],
+   "wiki": "Stepwell"
+  },
+  {
+   "id": "w20261213-can-carbon-markets-pay-for-forests-honestly",
+   "cat": "eco",
+   "title": "Can carbon markets pay for forests honestly?",
+   "diff": 2,
+   "hook": "Offset schemes promised to fund rainforests; audits found many credits protected trees that were never at risk.",
+   "related": [
+    "w20261213-why-stepwells-were-built-like-inverted-temples"
+   ],
+   "tags": [
+    "Carbon offsets",
+    "REDD+",
+    "Additionality"
+   ],
+   "wiki": "Carbon offsets and credits"
+  }
+ ]
+}

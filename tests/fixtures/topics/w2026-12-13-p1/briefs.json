@@ -1,0 +1,111 @@
+{
+ "batchId": "w2026-12-13-p1",
+ "briefs": {
+  "w20261213-why-stepwells-were-built-like-inverted-temples": {
+   "why": "Stepwells show how water scarcity shaped religion, gender and public life in western India for over a thousand years, and they are a good lens on climate adaptation today.",
+   "questions": [
+    "Why did stepwells become sacred spaces rather than plain wells?",
+    "Who built and funded them, and who used them?",
+    "What is the strongest argument that colonial piped water, not neglect, ended their use?",
+    "Find one stepwell that has been restored and describe what changed."
+   ],
+   "objectives": [
+    "Explain how a stepwell works",
+    "Describe the social role of stepwells",
+    "Assess why they fell out of use"
+   ],
+   "searches": [
+    {
+     "q": "Rani ki vav architecture",
+     "where": "google"
+    },
+    {
+     "q": "stepwells of India documentary",
+     "where": "youtube"
+    },
+    {
+     "q": "stepwell restoration groundwater",
+     "where": "google"
+    },
+    {
+     "q": "Chand Baori history",
+     "where": "google"
+    }
+   ],
+   "terms": [
+    {
+     "term": "Vav",
+     "hint": "the Gujarati word and its forms"
+    },
+    {
+     "term": "Kund",
+     "hint": "how it differs from a stepwell"
+    },
+    {
+     "term": "Aquifer recharge",
+     "hint": "why depth mattered"
+    },
+    {
+     "term": "Patronage",
+     "hint": "look at royal women donors"
+    }
+   ],
+   "sources": [],
+   "contemporary": false,
+   "dateNote": ""
+  },
+  "w20261213-can-carbon-markets-pay-for-forests-honestly": {
+   "why": "Carbon offsets move billions of dollars and shape how companies claim net zero, yet investigations have questioned whether many credits represent real emission cuts, with consequences for forest communities.",
+   "questions": [
+    "How is a forest carbon credit measured and verified?",
+    "Who receives the money, and do forest communities benefit?",
+    "What is the strongest case that offsets still do more good than harm?",
+    "Find one project whose credits were challenged and trace what happened."
+   ],
+   "objectives": [
+    "Explain additionality",
+    "Compare two certification approaches",
+    "Argue whether offsets should count towards net zero"
+   ],
+   "searches": [
+    {
+     "q": "REDD+ credits investigation",
+     "where": "google"
+    },
+    {
+     "q": "carbon offsets explained",
+     "where": "youtube"
+    },
+    {
+     "q": "additionality carbon credits criticism",
+     "where": "google"
+    },
+    {
+     "q": "Indian forest carbon projects",
+     "where": "google"
+    }
+   ],
+   "terms": [
+    {
+     "term": "Additionality",
+     "hint": "would it have happened anyway?"
+    },
+    {
+     "term": "Leakage",
+     "hint": "deforestation moving elsewhere"
+    },
+    {
+     "term": "Permanence",
+     "hint": "what if the forest burns later"
+    },
+    {
+     "term": "Baseline",
+     "hint": "the counterfactual everything depends on"
+    }
+   ],
+   "sources": [],
+   "contemporary": true,
+   "dateNote": "Separate when articles were published from when the audits they describe took place."
+  }
+ }
+}

@@ -1,0 +1,15 @@
+{
+  "batches": [
+    {
+      "id": "w2026-12-13-p1",
+      "week": "w2026-12-13",
+      "createdAt": 1796597108321,
+      "count": 2,
+      "summary": "Sample part used by the tests.",
+      "cats": {
+        "art": 1,
+        "eco": 1
+      }
+    }
+  ]
+}
