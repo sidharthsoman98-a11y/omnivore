@@ -58,7 +58,8 @@ async function mockAI(page, log) {
   await m.screenshot({ path: OUT + 'm-ai-onboard.png' });
   await m.screenshot({ path: OUT + 'm-ai-onboard-top.png' });
   await m.evaluate(() => document.querySelector('.sheetbox').scrollTop = 900); await m.waitForTimeout(200); await m.screenshot({ path: OUT + 'm-ai-onboard-guide.png' });
-  await m.click('[data-act=ainotnow]'); await m.waitForTimeout(1600);
+  console.log('AI prompt skipped because AI is already connected:', !(await m.isVisible('#sheet')));
+  if (await m.isVisible('[data-act=ainotnow]')) await m.click('[data-act=ainotnow]'); await m.waitForTimeout(1600);
   console.log('store:', await m.textContent('#store'), '| title attr ok');
   // reload: still signed in, data intact
   await m.reload(); await m.waitForTimeout(2500);
