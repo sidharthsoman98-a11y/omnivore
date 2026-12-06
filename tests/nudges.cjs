@@ -35,7 +35,7 @@ const OUT = '/home/claude/shots/';
   await m.click('[data-act=ainotnow]'); await m.goto(B + '#session'); await m.waitForTimeout(400);
   await m.click('.nudge [data-act=aiopen]'); await m.waitForTimeout(300); console.log('nudge opens sheet:', await m.textContent('#sheet-t'));
   await m.click('[data-act=ainotnow]');
-  await m.goto(B + '#settings'); await m.waitForTimeout(400); await m.uncheck('[data-f=set-aitips]'); await m.goto(B + '#session'); await m.waitForTimeout(400);
+  await m.goto(B + '#settings/prefs'); await m.waitForTimeout(400); await m.uncheck('[data-f=set-aitips]'); await m.goto(B + '#session'); await m.waitForTimeout(400);
   console.log('with tips off, nudges:', await m.$$eval('.nudge', x => x.length), '| quiet link:', !!(await m.$('.lnkbtn[data-act=aiopen]')));
   // desktop look at the sheet
   const d = await (await b.newContext({ viewport: { width: 1280, height: 860 } })).newPage(); watch(d, 'D');

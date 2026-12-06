@@ -6,6 +6,8 @@ import { setDriver } from '../server/store.js';
 import { memRedis } from './memredis.js';
 import auth from '../api/auth.js';
 import vault from '../api/vault.js';
+import links from '../api/links.js';
+import { setChecker } from '../server/linkcheck.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, 'vercel.json'), 'utf8'));
@@ -15,6 +17,8 @@ export function start(port = 8787, opts = {}) {
   process.env.KV_REST_API_TOKEN = opts.noStorage ? '' : 'x';
   if (opts.invite) process.env.OMNI_INVITE_CODE = opts.invite; else delete process.env.OMNI_INVITE_CODE;
   const mem = memRedis(); setDriver(mem);
+  // No real network in tests: every link resolves, YouTube links report a length.
+  setChecker(async url => ({ url, ok: !/dead/.test(url), status: /dead/.test(url) ? 404 : 200, title: 'Checked: ' + url.split('/').pop(), site: new URL(url).hostname.replace(/^www\./, ''), minutes: /youtube|youtu\.be/.test(url) ? 12 : 8, kind: /youtube|youtu\.be/.test(url) ? 'video' : 'page', final: url }));
   const srv = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://localhost');
     for (const h of cfg.headers) {
@@ -25,7 +29,7 @@ export function start(port = 8787, opts = {}) {
       const chunks = []; for await (const c of req) chunks.push(c);
       const raw = Buffer.concat(chunks).toString();
       try { req.body = raw && String(req.headers['content-type'] || '').includes('json') ? JSON.parse(raw) : raw; } catch { req.body = raw; }
-      const h = { '/api/auth': auth, '/api/vault': vault }[u.pathname];
+      const h = { '/api/auth': auth, '/api/vault': vault, '/api/links': links }[u.pathname];
       if (!h) { res.statusCode = 404; return res.end('{}'); }
       // Local http: drop the Secure attribute requirement is not needed on localhost in Chromium.
       return h(req, res);

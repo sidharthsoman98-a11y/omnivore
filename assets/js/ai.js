@@ -63,6 +63,7 @@ async function call(provider, url, init, timeoutMs = 90000, outerSignal) {
     res = await fetch(url, { ...init, signal: ctl.signal, referrerPolicy: 'no-referrer', credentials: 'omit', cache: 'no-store' });
   } catch (e) {
     clearTimeout(t);
+    if (outerSignal && outerSignal.aborted) throw new AIError('cancelled', 'Stopped.');
     if (ctl.signal.aborted) throw new AIError('timeout', `${PROVIDERS[provider].name} took too long to answer. Try again.`);
     throw new AIError('network', `Couldn’t reach ${PROVIDERS[provider].name}. Check your connection.`);
   }
@@ -108,29 +109,76 @@ function score(p, id) {
   return s;
 }
 
-/** One prompt in, the model's text out. */
-export async function complete(p, key, model, prompt, { signal, json = true } = {}) {
+/** The fastest sensible model on this key, for outlines, quizzes and feedback. */
+export function pickFast(p, models) {
+  const ids = (models || []).map(m => m.id);
+  const ver = id => parseFloat((id.match(/(\d+(?:\.\d+)?)/) || [0, '0'])[1]) || 0;
+  const stable = id => !/(preview|exp|experimental)/i.test(id);
+  const rank = (re, bad) => ids.filter(id => re.test(id) && !(bad && bad.test(id))).sort((a, b) => (stable(b) - stable(a)) || ver(b) - ver(a))[0];
+  if (p === 'gemini') return rank(/flash-lite/) || rank(/flash/, /thinking|image|live|tts/) || ids[0] || '';
+  if (p === 'anthropic') return rank(/haiku/) || rank(/sonnet/) || ids[0] || '';
+  return rank(/mini/, /nano|audio|realtime/) || rank(/nano/) || ids[0] || '';
+}
+
+/**
+ * One prompt in, the model's text out.
+ * mode 'quick': lowest latency (no or minimal thinking, short output).
+ * mode 'search': the provider searches the web while answering; returns { text, sources, queries }.
+ */
+export async function complete(p, key, model, prompt, { signal, json = true, mode = 'normal', maxTokens } = {}) {
+  const quick = mode === 'quick', search = mode === 'search';
   if (p === 'gemini') {
-    const j = await call(p, `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: 'POST', headers: headersFor(p, key),
-      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: json ? { responseMimeType: 'application/json' } : {} }),
-    }, 120000, signal);
+    const gen = {};
+    if (json && !search) gen.responseMimeType = 'application/json';
+    if (quick) gen.thinkingConfig = /2\.5/.test(model) ? { thinkingBudget: /pro/.test(model) ? 128 : 0 } : { thinkingLevel: 'low' };
+    if (maxTokens) gen.maxOutputTokens = maxTokens;
+    const body = { contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: gen };
+    if (search) body.tools = [{ google_search: {} }];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+    let j;
+    try { j = await call(p, url, { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, search ? 150000 : 90000, signal); }
+    catch (e) {
+      if (e.code !== 'bad_request') throw e;
+      // Older or newer models may reject a thinking setting or the search tool: retry plainly.
+      delete gen.thinkingConfig; delete body.tools; if (json) gen.responseMimeType = 'application/json';
+      j = await call(p, url, { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 90000, signal);
+    }
     const c = (j.candidates || [])[0];
     if (!c && j.promptFeedback && j.promptFeedback.blockReason) throw new AIError('blocked', 'Gemini declined to answer this one. Try again or use another model.');
-    return ((c && c.content && c.content.parts) || []).map(x => x.text || '').join('');
+    const text = ((c && c.content && c.content.parts) || []).map(x => x.text || '').join('');
+    if (!search) return text;
+    const g = (c && c.groundingMetadata) || {};
+    return { text, sources: (g.groundingChunks || []).map(x => x.web).filter(Boolean).map(w => ({ url: w.uri, title: w.title || '' })), queries: g.webSearchQueries || [] };
   }
   if (p === 'anthropic') {
-    const j = await call(p, 'https://api.anthropic.com/v1/messages', {
-      method: 'POST', headers: headersFor(p, key),
-      body: JSON.stringify({ model, max_tokens: 8000, messages: [{ role: 'user', content: prompt }] }),
-    }, 120000, signal);
-    return (j.content || []).filter(x => x.type === 'text').map(x => x.text).join('');
+    const body = { model, max_tokens: maxTokens || (quick ? 1500 : 8000), messages: [{ role: 'user', content: prompt }] };
+    if (search) body.tools = [{ type: 'web_search_20250305', name: 'web_search', max_uses: 5 }];
+    let j;
+    try { j = await call(p, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, search ? 150000 : 90000, signal); }
+    catch (e) { if (e.code !== 'bad_request' || !search) throw e; delete body.tools; j = await call(p, 'https://api.anthropic.com/v1/messages', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 90000, signal); }
+    const blocks = j.content || [];
+    const text = blocks.filter(x => x.type === 'text').map(x => x.text).join('');
+    if (!search) return text;
+    const sources = [];
+    for (const b of blocks) if (b.type === 'web_search_tool_result' && Array.isArray(b.content)) for (const r of b.content) if (r.url) sources.push({ url: r.url, title: r.title || '' });
+    return { text, sources, queries: blocks.filter(x => x.type === 'server_tool_use').map(x => x.input && x.input.query).filter(Boolean) };
   }
-  const j = await call(p, 'https://api.openai.com/v1/chat/completions', {
-    method: 'POST', headers: headersFor(p, key),
-    body: JSON.stringify({ model, messages: [{ role: 'user', content: prompt }] }),
-  }, 120000, signal);
-  return ((j.choices || [])[0] || {}).message?.content || '';
+  // OpenAI: the Responses API carries web search; Chat Completions is the fallback.
+  if (search) {
+    try {
+      const j = await call(p, 'https://api.openai.com/v1/responses', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify({ model, input: prompt, tools: [{ type: 'web_search' }] }) }, 150000, signal);
+      let text = ''; const sources = [];
+      for (const o of j.output || []) if (o.type === 'message') for (const c of o.content || []) if (c.type === 'output_text') { text += c.text || ''; for (const a of c.annotations || []) if (a.type === 'url_citation' && a.url) sources.push({ url: a.url, title: a.title || '' }); }
+      return { text, sources, queries: [] };
+    } catch (e) { if (e.code !== 'bad_request' && e.code !== 'model') throw e; }
+  }
+  const body = { model, messages: [{ role: 'user', content: prompt }] };
+  if (quick && /^(o\d|gpt-5)/.test(model)) body.reasoning_effort = 'minimal';
+  let j;
+  try { j = await call(p, 'https://api.openai.com/v1/chat/completions', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 120000, signal); }
+  catch (e) { if (e.code !== 'bad_request' || !body.reasoning_effort) throw e; delete body.reasoning_effort; j = await call(p, 'https://api.openai.com/v1/chat/completions', { method: 'POST', headers: headersFor(p, key), body: JSON.stringify(body) }, 120000, signal); }
+  const text = ((j.choices || [])[0] || {}).message?.content || '';
+  return search ? { text, sources: [], queries: [] } : text;
 }
 
 /** Pulls the JSON value out of a reply, tolerating code fences and chatter around it. */

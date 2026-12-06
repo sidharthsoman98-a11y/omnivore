@@ -126,7 +126,9 @@ float lit=smoothstep(-.45,.55,fc),rim=pow(1.-abs(fc),3.);vA=((.08+.92*aBright)*t
   // ---------- state ----------
   let stateKey = '', hover = null, shown = null, lastBump = 0, pick = null;
   let yaw = -1.45, yawVel = 0, autoYaw = 0, targetYaw = null, pitch = 0, dolly = 1, dollyTarget = 1;
-  let waveT = -1, nextWave = 3, ptrOn = false;
+  let waveT = -1, nextWave = 3, ptrOn = false, holdT = null, focus = 0, focusOn = false, nextChain = 9;
+  // A rabbit hole: one region lights the next, which lights the next.
+  function chain(n) { const ks = Object.keys(A); let k = ks[Math.floor(Math.random() * ks.length)]; for (let i = 0; i < n; i++) { const nk = ks[Math.floor(Math.random() * ks.length)]; if (nk === k) continue; const a = A[k], b = A[nk], c = ZC[zone(nk)]; setTimeout(() => { burst(a, .16, .9); signal(a, b, .75, c); }, i * 520); k = nk; } }
   const api = {
     onPick: null,
     setNames(n) { Object.assign(names, n); },
@@ -155,6 +157,8 @@ float lit=smoothstep(-.45,.55,fc),rim=pow(1.-abs(fc),3.);vA=((.08+.92*aBright)*t
     },
     clear() { showLabel(null); pick = null; targetYaw = null; dollyTarget = 1; },
     pulse() { waveT = 0; },
+    chain,
+    onHold: null,
     destroy() { stop = true; renderer.dispose(); },
   };
   function faceRegion(cat) {
@@ -196,13 +200,15 @@ float lit=smoothstep(-.45,.55,fc),rim=pow(1.-abs(fc),3.);vA=((.08+.92*aBright)*t
     if (ray.ray.intersectSphere(sph, hit)) { inv.copy(root.matrixWorld).invert(); U.uPtr.value.copy(hit).applyMatrix4(inv); ptrOn = true; } else ptrOn = false;
   }
   let down = null, dragging = false;
-  host.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now(), yaw }; dragging = false; });
+  const unhold = () => { clearTimeout(holdT); holdT = null; if (focusOn) { focusOn = false; dollyTarget = pick ? .92 : 1; if (api.onHold) api.onHold(false); } };
+  host.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now(), yaw }; dragging = false; clearTimeout(holdT);
+    if (!RM) holdT = setTimeout(() => { if (!down || dragging) return; focusOn = true; dollyTarget = .74; if (api.onHold) api.onHold(true); chain(5); }, 650); });
   host.addEventListener('pointermove', e => {
     const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     px = x / W - .5; py = y / H - .5;
     if (down) {
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
-      if (!dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { dragging = true; targetYaw = null; host.setPointerCapture && host.setPointerCapture(e.pointerId); }
+      if (!dragging && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) { dragging = true; targetYaw = null; if (!focusOn) { clearTimeout(holdT); holdT = null; } host.setPointerCapture && host.setPointerCapture(e.pointerId); }
       if (dragging) { const ny = down.yaw + dx / W * 3.2; yawVel = (ny - yaw) * 30; yaw = ny; }
     }
     pointerGlow(x, y);
@@ -213,8 +219,8 @@ float lit=smoothstep(-.45,.55,fc),rim=pow(1.-abs(fc),3.);vA=((.08+.92*aBright)*t
   const end = e => {
     if (!down) return;
     const quick = performance.now() - down.t < 450 && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10;
-    const wasDrag = dragging; down = null; dragging = false;
-    if (wasDrag || !quick) return;
+    const wasDrag = dragging, wasFocus = focusOn; down = null; dragging = false; unhold();
+    if (wasDrag || wasFocus || !quick) return;
     const r = host.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     const k = nearest(x, y, e.pointerType === 'mouse' ? 40 : 56);
     if (!k) { if (!pick) showLabel(null); return; }
@@ -222,7 +228,7 @@ float lit=smoothstep(-.45,.55,fc),rim=pow(1.-abs(fc),3.);vA=((.08+.92*aBright)*t
     else { pick = null; showLabel(k, false, true); burst(A[k], .24, .9); }
   };
   host.addEventListener('pointerup', end);
-  host.addEventListener('pointercancel', () => { down = null; dragging = false; });
+  host.addEventListener('pointercancel', () => { down = null; dragging = false; unhold(); });
   host.addEventListener('pointerleave', () => { hover = null; ptrOn = false; host.style.cursor = ''; if (!pick && !label.classList.contains('touch')) showLabel(null); });
 
   if (!RM) for (let i = 0; i < 9; i++) setTimeout(() => { const z = -.9 + i * .22; burst(new THREE.Vector3(-.5, .2, z), .3, .55); burst(new THREE.Vector3(.5, .2, z), .3, .55); }, 200 + i * 120);
@@ -237,12 +243,16 @@ float lit=smoothstep(-.45,.55,fc),rim=pow(1.-abs(fc),3.);vA=((.08+.92*aBright)*t
       if (targetYaw != null) { yaw += (targetYaw - yaw) * Math.min(1, dt * 3.2); yawVel = 0; }
       else { yaw += yawVel * dt; yawVel *= Math.pow(.06, dt); if (!RM) autoYaw += dt * .045; }
     }
-    root.rotation.y = yaw + autoYaw + px * .25; root.rotation.x = py * .12 + pitch;
+    focus += ((focusOn ? 1 : 0) - focus) * Math.min(1, dt * 2.5);
+    if (focusOn) { autoYaw += dt * .22; if (Math.random() < dt * 9) { const a = rndPt(), b = rndPt(); signal(a, b, .55 + Math.random() * .4, ZC[a.x < -.2 ? 'L' : a.x > .2 ? 'R' : 'B']); } }
+    if (!RM) { const br = 1 + .012 * Math.sin(t * .85) + focus * .025; root.scale.setScalar(br); if ((nextChain -= dt) < 0) { nextChain = 16 + Math.random() * 14; chain(3 + Math.floor(Math.random() * 3)); } }
+    root.rotation.y = yaw + autoYaw + px * .25; root.rotation.x = py * .12 + pitch - focus * .08;
     dolly += (dollyTarget - dolly) * Math.min(1, dt * 2.2); place();
     // thought wave front to back
     if (!RM) { nextWave -= dt; if (nextWave < 0 && waveT < 0) { waveT = 0; nextWave = 7 + Math.random() * 5; } }
     if (waveT >= 0) { waveT += dt / 2.4; U.uWaveZ.value = -1.15 + waveT * 2.4; U.uWaveAmp.value = Math.sin(Math.min(1, waveT) * Math.PI) * .9; if (waveT > 1) { waveT = -1; U.uWaveAmp.value = 0; } }
-    U.uPtrAmp.value += ((ptrOn ? 1 : 0) - U.uPtrAmp.value) * Math.min(1, dt * 6);
+    U.uPtrAmp.value += ((ptrOn || focusOn ? 1 : 0) - U.uPtrAmp.value) * Math.min(1, dt * 6);
+    webMat.opacity = .09 + focus * .12;
     stars.rotation.y = t * .006 + px * .05; stars.rotation.x = py * .03;
     if (!RM && (ambient -= dt) < 0) { ambient = .22 + Math.random() * .6; const a = rndPt(), b = rndPt(); if (a.distanceTo(b) > .35) signal(a, b, 1 + Math.random(), ZC[a.x < -.2 ? 'L' : a.x > .2 ? 'R' : 'B']); }
     if ((hover || pick || shown) && t - lastBump > .3) { lastBump = t; const k = pick || hover || shown; if (A[k]) burst(A[k], pick ? .3 : .24, pick ? .95 : .75); }

@@ -1,7 +1,7 @@
 // OMNIVORE. Curiosity without a curriculum.
 // This file is assembled from the app's sections; edit it directly.
 import * as C from './crypto.js';
-import { PROVIDERS, ORDER, AIError, listModels, complete, parseJSON, cleanKey, keyProblem } from './ai.js';
+import { PROVIDERS, ORDER, AIError, listModels, complete, parseJSON, cleanKey, keyProblem, pickFast } from './ai.js';
 import { motif, keywords } from './motifs.js';
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -393,7 +393,7 @@ function syncAI(){const c=aiCfg();ST.ai=!!(c.provider&&c.model&&(S.secrets||{})[
 const aiName=()=>{const c=aiCfg();return c.provider&&PROVIDERS[c.provider]?PROVIDERS[c.provider].name:'AI'};
 const genBusy=new Set(),aiBusy=new Set();let refilling=false;
 const aiWait=async()=>{};
-async function ask(prompt){if(!ST.ai)throw new AIError('unavailable','Connect an AI in Settings to use this.');const c=aiCfg();const txt=await complete(c.provider,S.secrets[c.provider],c.model,prompt);ST.aiState='ready';return parseJSON(txt)}
+async function ask(prompt,tier='fast'){const out=await askTier(prompt,tier,tier==='fast'?'quick':'normal');return parseJSON(out)}
 const aiMsg=e=>e&&e.message&&e.code?e.message:'The AI couldn’t answer just now. Try again.';
 
 /* ---------- Weekly catalogue: approved batches are static files in /topics ---------- */
@@ -413,25 +413,6 @@ function downloadFile(name,text,type){const a=document.createElement('a');const 
 const lensLine=()=>S.settings.lensOn&&S.settings.lens?'- Perspective: '+S.settings.lens:'';
 const str=(x,n=400)=>typeof x==='string'?x.trim().slice(0,n):'';
 const strs=(a,max,n)=>Array.isArray(a)?a.map(x=>str(x,n)).filter(Boolean).slice(0,max):[];
-function packPrompt(t){return `You are writing a 30-minute independent research brief for a curious adult who wants to become a well-rounded conversationalist. They will research online on their own, then discuss the topic aloud with a well-read friend.
-
-Topic: "${t.title}"
-Category: ${CAT[t.cat]}
-Difficulty: ${DIFF[t.diff]}
-Context: ${t.hook}
-
-Rules:
-- Do not explain the answers. This is a research guide, not an article.
-- Write 3 to 5 questions that require real investigation. One must ask for the strongest criticism, counter-evidence or alternative explanation. One must ask for a concrete case or example.
-- Search queries must be what a person would actually type into Google or YouTube.
-- Key terms: give a direction hint of at most 10 words, not a full definition.
-- Sources: name only kinds of source, or canonical books, people or institutions you are certain exist. Never invent article titles, URLs, quotations or statistics.
-- If the topic involves contemporary events, set contemporary to true and use dateNote to remind the reader to separate the publication date of a source from the date of the events it covers.
-- Use Indian and international examples where relevant.
-${lensLine()}
-
-Reply with only JSON in this shape:
-{"why":"2 or 3 sentences on why this matters and why an interesting person might bring it up","questions":["..."],"objectives":["3 learning objectives, each starting with a verb"],"searches":[{"q":"...","where":"google"},{"q":"...","where":"youtube"}],"terms":[{"term":"...","hint":"..."}],"sources":["up to 3"],"contemporary":false,"dateNote":""}`}
 function cleanPack(v,t,by='claude'){v=v&&typeof v==='object'?v:{};const p={why:str(v.why,900)||t.hook,questions:strs(v.questions,5,700),objectives:strs(v.objectives,4,200),
  searches:(Array.isArray(v.searches)?v.searches:[]).map(s=>({q:str(s&&s.q,120),where:s&&s.where==='youtube'?'youtube':'google'})).filter(s=>s.q).slice(0,5),
  terms:(Array.isArray(v.terms)?v.terms:[]).map(x=>({term:str(x&&x.term,60),hint:str(x&&x.hint,120)})).filter(x=>x.term).slice(0,7),
@@ -442,13 +423,11 @@ function offlinePack(t){const q=t.title.replace(/\?$/,'');return {offline:true,w
  objectives:['Explain the idea in two minutes without notes','Give one concrete example and one counter-argument','State your own view and what would change it'],
  searches:[{q:q,where:'google'},{q:q+' explained',where:'youtube'},{q:q+' criticism',where:'google'},{q:q+' history',where:'google'}],
  terms:[],sources:['An encyclopaedia overview for the timeline and key names','A long-form explainer from a reputable newspaper or magazine','A lecture or talk by a recognised academic in the field'],contemporary:false,dateNote:''}}
-async function genPack(r,force){if(genBusy.has(r.id))return;if(!(r.topic.batchId&&!force))await aiWait();
- if(r.topic.batchId&&!force){genBusy.add(r.id);render();const bp=await fetchBrief(r.topic);genBusy.delete(r.id);if(bp){r.pack=bp;persistRec(r);render();return}}
- if(!ST.ai){if(!r.pack){r.pack=offlinePack(r.topic);persistRec(r)}render();return}
- genBusy.add(r.id);render();
- try{r.pack=cleanPack(await ask(packPrompt(r.topic)),r.topic);persistRec(r)}
- catch(e){if(!r.pack||force){if(!r.pack)r.pack=offlinePack(r.topic);persistRec(r)}if(!(e&&e.code==='cancelled'))toast(aiMsg(e))}
- finally{genBusy.delete(r.id);render()}}
+async function genPack(r,force){
+ if(!r.pack&&r.topic.batchId){genBusy.add(r.id);const bp=await fetchBrief(r.topic);genBusy.delete(r.id);if(bp)r.pack=bp}
+ if(!r.pack)r.pack=offlinePack(r.topic);
+ if(force&&ST.ai){r.research=null;UI.landed=null;runDeep(r,true)}
+ persistRec(r);prepTopic(r,true);render()}
 function knownTitles(){const a=SEEDS.map(t=>t.title);for(const t of S.pool)a.push(t.title);for(const l of Object.values(CATALOG.index))for(const t of l)a.push(t.title);for(const r of recs())if(r.topic.src!=='seed')a.push(r.topic.title);return a}
 async function refill(n,manual){if(refilling)return;await aiWait();if(!ST.ai){if(manual)toast(aiMsg({code:'unavailable'}));return}
  refilling=true;if(route()==='home')renderHome();if(route()==='settings')render();
@@ -464,7 +443,7 @@ Do not repeat or closely paraphrase any of these existing topics:
 ${known.join('\n')}
 
 Reply with only a JSON array: [{"cat":"key","title":"...","diff":1,"hook":"one sentence of at most 20 words on why it is interesting"}] where diff is 1 (accessible), 2 (intermediate) or 3 (demanding).`;
- try{const arr=await ask(prompt);let added=0;const ids=new Set([...SEEDS.map(t=>t.id),...S.pool.map(t=>t.id),...Object.keys(S.records)]);
+ try{const arr=await ask(prompt,'main');let added=0;const ids=new Set([...SEEDS.map(t=>t.id),...S.pool.map(t=>t.id),...Object.keys(S.records)]);
   for(const x of Array.isArray(arr)?arr:[]){const title=str(x&&x.title,140),cat=x&&x.cat;if(!CAT[cat]||title.length<8)continue;if(known.some(k=>similar(k,title)))continue;
    let id='g-'+slug(title),i=2;while(ids.has(id))id='g-'+slug(title).slice(0,58)+'-'+(i++);ids.add(id);
    S.pool.push({id,cat,title,diff:[1,2,3].includes(+x.diff)?+x.diff:2,hook:str(x.hook,200),src:'ai',addedAt:now()});known.push(title);added++}
@@ -546,7 +525,6 @@ const tag=(t,c='')=>`<span class="tag ${c}">${esc(t)}</span>`;
 const catTag=k=>`<span class="tag"><i class="zd zd-${ZONE[k]||'B'}"></i>${esc(CAT[k]||k)}</span>`;
 const stTag=s=>tag(ST_LABEL[s],s);
 const clockText=r=>{const ms=elapsed(r),s=Math.floor(ms/1000);return Math.floor(s/60)+':'+pad2(s%60)};
-const PHASES=[[0,5,'Context','Understand the context and background'],[5,20,'Investigate','The central ideas, evidence and developments'],[20,25,'Push back','An opposing view, criticism or alternative explanation'],[25,30,'Consolidate','Pull it together and form your own view']];
 function currentRec(){const a=S.records[S.activeId];if(a&&taken(a)&&!a.learntAt)return a;return recs().filter(r=>taken(r)&&!r.learntAt).sort((a,b)=>lastTouch(b)-lastTouch(a))[0]||null}
 function dueList(){if(!S.settings.revisions)return [];const out=[];for(const r of recs()){if(!r.learntAt)continue;const k=r.revisions.length;if(k>=REV.length)continue;const at=r.learntAt+REV[k]*DAY;if(at<=now())out.push({r,k,at})}return out.sort((a,b)=>a.at-b.at)}
 function stats(){const all=recs(),tk=all.filter(taken),lt=all.filter(r=>r.learntAt);const ex=explored();
@@ -555,16 +533,6 @@ function stats(){const all=recs(),tk=all.filter(taken),lt=all.filter(r=>r.learnt
 function rowHTML(r){const st=status(r);return `<li><button class="row" data-act="entry" data-id="${esc(r.id)}"><span class="rthumb z${ZONE[r.topic.cat]||'B'}">${motif(r.topic,{size:'thumb'})}</span><strong>${esc(r.topic.title)}</strong><span class="rt">${esc(fdate(lastTouch(r)))}${taken(r)&&researchMs(r)?'<br>'+fmin(researchMs(r)):''}</span><span class="meta">${stTag(st)}${catTag(r.topic.cat)}${r.confidence?tag('Confidence '+r.confidence+'/5'):''}</span></button></li>`}
 function threadsHTML(r){const rel=(r.topic.related||[]).filter(id=>id!==r.id).map(id=>({id,t:topicById(id)})).filter(x=>x.t&&(S.records[x.id]||inDiscovery(x.id)));if(!rel.length)return '';
  return `<section><h2>Threads to follow</h2><ul class="thr">${rel.map(x=>`<li><span>${esc(x.t.title)}</span>${S.records[x.id]?`<button class="btn sm" data-act="entry" data-id="${esc(x.id)}">Open</button>`:`<button class="btn sm" data-act="takeid" data-id="${esc(x.id)}">Take this next</button>`}</li>`).join('')}</ul></section>`}
-function briefHTML(r){const p=r.pack||{};const url=s=>s.where==='youtube'?'https://www.youtube.com/results?search_query='+encodeURIComponent(s.q):'https://www.google.com/search?q='+encodeURIComponent(s.q);
- return `${p.offline?(ST.ai?`<p class="note">This is a starter brief with general prompts. <button class="btn sm" data-act="regen">Write a full brief with ${esc(aiName())}</button></p>`:aiNudge('brief')):''}
- <section><h2>Your research mission</h2><ol class="qs">${(p.questions||[]).map(q=>`<li>${esc(q)}</li>`).join('')}</ol></section>
- <section><h2>Start your searches here</h2><ul class="srch">${(p.searches||[]).map(s=>`<li><a href="${esc(url(s))}" target="_blank" rel="noopener"><span>${s.where==='youtube'?'YouTube':'Google'}</span>${esc(s.q)}</a></li>`).join('')}</ul></section>
- ${(p.terms||[]).length?`<section><h2>Terms to get clear on</h2><dl class="terms">${p.terms.map(x=>`<dt>${esc(x.term)}</dt><dd>${esc(x.hint)}</dd>`).join('')}</dl></section>`:`<section><h2>Terms to get clear on</h2><p class="mute">Pick out four to six terms as you read and note them on the right.</p></section>`}
- ${(p.objectives||[]).length?`<section><h2>By the end you should be able to</h2><ul class="plain">${p.objectives.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:''}
- ${(p.sources||[]).length?`<section><h2>Where to look</h2><ul class="plain">${p.sources.map(x=>{const o=typeof x==='string'?{label:x}:x;return `<li>${o.url&&/^https:\/\//.test(o.url)?`<a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.label)}</a>`:esc(o.label)}${o.date?` <span class="mute">(${esc(o.date)})</span>`:''}</li>`}).join('')}</ul><p class="mute small">${p.by==='research'?'Links were checked by the weekly research run when this brief was written. Check publication dates against the events they describe.':'These are kinds of source and well-known names, not links. AI can be wrong, so check each one yourself.'}</p></section>`:''}
- ${threadsHTML(r)}
- ${p.dateNote?`<p class="note">${esc(p.dateNote)}</p>`:''}
- ${ST.ai&&!p.offline?`<p><button class="btn sm ghost" data-act="regen" data-confirm="Replace this brief?">Rewrite the brief</button></p>`:''}`}
 function cardHTML(c,t){if(!c)return '';return `<article class="kcard"><h3>${esc(t.title)}</h3>${c.idea?`<p class="idea">${esc(c.idea)}</p>`:''}
  ${c.takeaways&&c.takeaways.length?`<h4>Three things to remember</h4><ol>${c.takeaways.map(x=>`<li>${esc(x)}</li>`).join('')}</ol>`:''}
  ${c.terms&&c.terms.length?`<h4>Terms</h4><p>${c.terms.map(x=>`<strong>${esc(x.term)}</strong>${x.meaning?': '+esc(x.meaning):''}`).join('<br>')}</p>`:''}
@@ -574,7 +542,7 @@ function fbHTML(f){if(!f)return '';return `<div class="fb"><p><strong>${esc(f.ve
 const CONF=['','Shaky','Partial','Decent','Solid','Could teach it'];
 function vWrap(){const r=S.records[S.activeId];if(!r)return vSession();const t=r.topic,f=r.refl,cb=aiBusy.has('card:'+r.id),fb=aiBusy.has('fb:'+r.id);
  const ta=(k,l,ph)=>`<div><label class="lab" for="f-${k}">${l}</label><textarea id="f-${k}" data-f="refl.${k}" rows="3" placeholder="${ph}">${esc(f[k])}</textarea></div>`;
- return `<div class="wrap pad"><a class="back" href="#session">← Back to the session</a><h1 style="font-size:clamp(30px,4vw,48px);max-width:24ch;margin-bottom:12px">${esc(t.title)}</h1><div class="tags">${catTag(t.cat)}${stTag(status(r))}</div>
+ return `<div class="wrap pad">${r.learntAt?nextHTML(r):''}<a class="back" href="#session">← Back to the session</a><h1 style="font-size:clamp(30px,4vw,48px);max-width:24ch;margin-bottom:12px">${esc(t.title)}</h1><div class="tags">${catTag(t.cat)}${stTag(status(r))}</div>
  <div class="wrapg"><form class="refl" data-noform>
   <div class="two"><div><label class="lab" for="f-min">Time spent researching</label><span class="inl"><input id="f-min" type="number" inputmode="numeric" min="0" max="900" data-f="minutes" value="${Math.round(researchMs(r)/MIN)}"><span>minutes</span></span></div>
   <div><label class="lab" for="f-date">Date studied</label><input id="f-date" type="date" data-f="studied" value="${esc(r.studied||ymd(now()))}"></div></div>
@@ -592,7 +560,7 @@ function vWrap(){const r=S.records[S.activeId];if(!r)return vSession();const t=r
 function vLibrary(){const L=UI.lib,all=recs().sort((a,b)=>lastTouch(b)-lastTouch(a));const cnt={all:all.length};for(const r of all){const s=status(r);cnt[s]=(cnt[s]||0)+1}
  const q=L.q.trim().toLowerCase();const list=all.filter(r=>(L.st==='all'||status(r)===L.st)&&(!L.cat||r.topic.cat===L.cat)&&(!q||[r.topic.title,r.topic.hook,r.notes,...Object.values(r.refl)].join(' ').toLowerCase().includes(q)));
  const sts=['all','shown','researching','awaiting','reflected','learnt','skipped'];
- return `<div class="wrap pad"><h1 style="font-size:clamp(34px,4vw,50px)">My Library</h1><p class="mute" style="margin:10px 0 0">Every topic you have been shown, kept permanently. Open one to read your notes or revisit it.</p>
+ return `<div class="wrap pad">${libTabs('library')}<h1 style="font-size:clamp(34px,4vw,50px)">My Library</h1><p class="mute" style="margin:10px 0 0">Every topic you have been shown, kept permanently. Open one to read your notes or revisit it.</p>
  <div class="ctrls"><input id="lib-q" type="search" data-f="lib-q" placeholder="Search titles, notes and reflections" value="${esc(L.q)}" aria-label="Search library"><select id="lib-cat" data-f="lib-cat" aria-label="Filter by subject"><option value="">All subjects</option>${CATS.map(([k,n])=>`<option value="${k}" ${L.cat===k?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
  <div class="chips">${sts.map(s=>`<button class="chip" data-act="libst" data-v="${s}" aria-pressed="${L.st===s}">${s==='all'?'All':ST_LABEL[s]}<em>${cnt[s]||0}</em></button>`).join('')}</div>
  ${list.length?`<ul class="list">${list.map(rowHTML).join('')}</ul>`:`<p class="empty">${all.length?'Nothing matches these filters.':'Your library fills up as you draw topics.'}</p>`}</div>`}
@@ -611,19 +579,50 @@ function vEntry(){const r=S.records[UI.viewId];if(!r)return vLibrary();const t=r
   ${r.notes?`<div class="sec" style="margin-top:26px"><h2 style="font-size:20px;margin-bottom:6px">Research notes</h2><p style="margin:0;white-space:pre-wrap">${esc(r.notes)}</p></div>`:''}
   ${!r.card&&!r.notes&&!Object.values(f).some(Boolean)?`<p class="empty">No notes on this topic yet.</p>`:''}</div>
  <div>${p&&p.questions?`<div class="panel"><h2 style="font-size:20px;margin-bottom:10px">The research questions</h2><ol class="plain">${p.questions.map(q=>`<li>${esc(q)}</li>`).join('')}</ol></div>`:''}${r.feedback?`<div class="panel" style="margin-top:14px"><h2 style="font-size:20px;margin-bottom:6px">AI feedback</h2>${fbHTML(r.feedback)}</div>`:''}</div></div></div>`}
-function vInsights(){const s=stats(),mx=Math.max(1,...Object.values(s.ex)),un={};for(const t of unseen())un[t.cat]=(un[t.cat]||0)+1;
- const lt={};for(const r of recs())if(r.learntAt)lt[r.topic.cat]=(lt[r.topic.cat]||0)+1;
- const rank=CATS.map(([k,n])=>({k,n,c:s.ex[k]})).sort((a,b)=>b.c-a.c||a.n.localeCompare(b.n));const top=rank.filter(x=>x.c).slice(0,5),low=rank.slice().reverse().filter(x=>un[x.k]).slice(0,5);
- const weeks=[];for(let i=11;i>=0;i--){const st=s.wk-i*7*DAY;weeks.push({st,n:recs().filter(r=>r.learntAt&&doneAt(r)>=st&&doneAt(r)<st+7*DAY).length})}const wm=Math.max(1,...weeks.map(w=>w.n));
- const aw=recs().filter(r=>status(r)==='awaiting').sort((a,b)=>b.researchedAt-a.researchedAt),due=dueList();
- return `<div class="wrap pad"><h1 style="font-size:clamp(34px,4vw,50px);max-width:20ch">${s.learnt?`${s.learnt} topic${s.learnt>1?'s':''} learnt across ${Object.keys(lt).length} subject${Object.keys(lt).length===1?'':'s'}`:'Your knowledge map starts with one topic'}</h1>
- <div class="figs" style="margin-top:28px"><div class="fg"><b>${s.explored}</b><span>explored</span></div><div class="fg"><b>${s.learnt}</b><span>learnt</span></div><div class="fg"><b>${fmin(s.ms)}</b><span>research time</span></div><div class="fg"><b>${s.cats}/${CATS.length}</b><span>subjects touched</span></div><div class="fg"><b>${s.week}</b><span>learnt this week</span></div><div class="fg"><b>${s.month}</b><span>learnt this month</span></div></div>
- <div class="sec"><h2>Knowledge map</h2>${['L','B','R'].map(z=>`<h3 class="zh"><i class="zd zd-${z}"></i>${ZNAME[z]}</h3><div class="map">${CATS.filter(([k])=>(ZONE[k]||'B')===z).map(([k,n])=>{const p=s.ex[k]?Math.round(18+82*s.ex[k]/mx):0;return `<div class="tile ${p>52?'d':''}" style="--p:${p}%;--zc:var(--z${z.toLowerCase()})"><b>${esc(n)}</b><span>${lt[k]||0} learnt, ${s.ex[k]} explored<br>${un[k]||0} unseen</span></div>`}).join('')}</div>`).join('')}<p class="mute small">Deeper colour means more topics explored in that subject. ${new Set([...SEEDS.map(t=>t.id),...CATALOG.approved.map(t=>t.id),...S.pool.map(t=>t.id),...Object.keys(S.records)]).size} topics in your archive, ${Object.values(CATALOG.batches).filter(b=>b.status==='approved').length} weekly deliveries approved.</p></div>
- <div class="sec duo"><div><h2 style="font-size:24px;margin-bottom:14px">Most explored</h2>${top.length?top.map(x=>`<div class="hb"><span>${esc(x.n)}</span><i style="width:${Math.round(100*x.c/mx)}%"></i><em>${x.c}</em></div>`).join(''):'<p class="empty">Nothing yet.</p>'}</div>
- <div><h2 style="font-size:24px;margin-bottom:14px">Least explored</h2>${low.map(x=>`<div class="hb lo"><span>${esc(x.n)} <span class="mute">(${x.c} explored)</span></span><button class="btn sm" data-act="drawcat" data-cat="${x.k}">Draw one</button></div>`).join('')}</div></div>
- <div class="sec"><h2>Topics learnt per week</h2><div class="hist">${weeks.map((w,i)=>`<div class="${i===11?'cur':''}"><b>${w.n||''}</b><i style="height:${Math.round(100*w.n/wm)}%"></i></div>`).join('')}</div><div class="hlab">${weeks.map(w=>`<span>${new Date(w.st).toLocaleDateString('en-GB',{day:'numeric',month:'short'})}</span>`).join('')}</div></div>
- <div class="sec duo"><div><h2 style="font-size:24px;margin-bottom:10px">Ready to reflect</h2>${aw.length?`<ul class="list">${aw.map(rowHTML).join('')}</ul>`:'<p class="empty">Nothing waiting.</p>'}</div>
- <div><h2 style="font-size:24px;margin-bottom:10px">Due for a revisit</h2>${!S.settings.revisions?'<p class="empty">Revision prompts are switched off in Settings.</p>':due.length?`<ul class="list">${due.map(d=>`<li style="padding:12px 0"><button class="row" data-act="entry" data-id="${esc(d.r.id)}" style="padding:6px 4px"><strong>${esc(d.r.topic.title)}</strong><span class="meta">${tag(REV[d.k]+'-day revisit')}</span></button><div class="acts" style="margin-top:6px"><button class="btn sm" data-act="revised" data-id="${esc(d.r.id)}">Revised it</button><button class="btn sm ghost" data-act="revskip" data-id="${esc(d.r.id)}">Skip this round</button></div></li>`).join('')}</ul>`:'<p class="empty">Nothing due. Revisits are suggested 2, 7 and 30 days after you mark a topic learnt.</p>'}</div></div></div>`}
+function vInsights(sub){const s=stats(),tab=sub||UI.insTab||'shape';UI.insTab=tab;const tk=recs().filter(taken);
+ const mins={},cnt={};for(const r of tk){const k=r.topic.cat;mins[k]=(mins[k]||0)+researchMs(r)/MIN;cnt[k]=(cnt[k]||0)+1}
+ const order=['L','B','R'].flatMap(z=>CATS.filter(([k])=>(ZONE[k]||'B')===z).map(([k])=>k));
+ const wt=k=>(mins[k]||0)+(cnt[k]||0)*10,maxM=Math.max(1,...order.map(wt)),avg=tk.length?Math.round(tk.reduce((a,r)=>a+researchMs(r),0)/MIN/tk.length):0;
+ const ratio=s.explored/Math.max(1,s.cats),deepest=order.slice().sort((a,b)=>(mins[b]||0)-(mins[a]||0))[0];
+ const persona=s.explored<3?['Still forming','Two or three more topics and your shape appears.']
+  :ratio>=2.5?['Diver',`You go deep: ${ratio.toFixed(1)} topics per subject. Deepest so far: ${SHORT[deepest]||CAT[deepest]}.`]
+  :(s.cats>=8&&ratio<1.6)?['Explorer',`You range wide: ${s.cats} subjects across ${s.explored} topics.`]
+  :['Both, depending on the day','Depth when something grabs you, breadth when nothing does. A strong mix.'];
+ const T=[['shape','Shape'],['rhythm','Rhythm'],['map','Map'],['queue','Queue'],['traits','Traits']];
+ const due=dueList(),aw=recs().filter(r=>status(r)==='awaiting');
+ const badge={queue:due.length+aw.length,traits:Object.keys(S.meta.traits||{}).length};
+ let pane='';
+ if(tab==='shape'){const C=170,R0=58,R1=150,n=order.length;
+  const spokes=order.map((k,i)=>{const a=(i/n)*Math.PI*2-Math.PI/2,l=R0+(R1-R0)*Math.sqrt(wt(k)/maxM),z=(ZONE[k]||'B').toLowerCase(),x0=C+Math.cos(a)*R0,y0=C+Math.sin(a)*R0,x1=C+Math.cos(a)*R1,y1=C+Math.sin(a)*R1,x2=C+Math.cos(a)*l,y2=C+Math.sin(a)*l;
+   return `<g><title>${esc(CAT[k])}: ${cnt[k]||0} topic${cnt[k]===1?'':'s'}, ${Math.round(mins[k]||0)} min</title><line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" class="wh-track"/>${cnt[k]?`<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" class="wh-sp z-${z}" style="stroke-width:${(3+Math.min(cnt[k],6)*1.3).toFixed(1)}px"/><circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="3.2" class="wh-dot z-${z}"/>`:''}</g>`}).join('');
+  const top=order.filter(k=>cnt[k]).sort((a,b)=>(mins[b]||0)-(mins[a]||0)).slice(0,4);
+  pane=`<div class="ins-grid shape"><figure class="card wheel"><svg viewBox="0 0 340 340" role="img" aria-label="Time spent in each of the 26 subjects">${spokes}<circle cx="${C}" cy="${C}" r="${R0-8}" class="wh-core"/><text x="${C}" y="${C-4}" text-anchor="middle" class="wh-big">${s.cats}/${CATS.length}</text><text x="${C}" y="${C+18}" text-anchor="middle" class="wh-small">subjects</text></svg>
+   <figcaption><span><i class="zd zd-L"></i>Analytic</span><span><i class="zd zd-B"></i>Bridge</span><span><i class="zd zd-R"></i>Expressive</span><span class="mute">Length is time and topics; thickness is topics.</span></figcaption></figure>
+   <div class="card persona"><small>Your shape</small><h2>${esc(persona[0])}</h2><p>${esc(persona[1])}</p>
+   <div class="bd"><div><span>Breadth</span><i style="--v:${Math.round(100*s.cats/CATS.length)}%"></i><b>${s.cats} subject${s.cats===1?'':'s'}</b></div><div><span>Depth</span><i style="--v:${Math.min(100,Math.round(avg/1.2))}%"></i><b>${avg} min per topic</b></div></div>
+   ${top.length?`<h3>Where your time goes</h3><ol class="toplist">${top.map(k=>`<li><i class="zd zd-${ZONE[k]||'B'}"></i><span>${esc(SHORT[k]||CAT[k])}</span><b>${fmin((mins[k]||0)*MIN)}</b></li>`).join('')}</ol>`:''}</div>
+   <div class="card kpis"><div class="fg"><b>${s.explored}</b><span>explored</span></div><div class="fg"><b>${s.learnt}</b><span>learnt</span></div><div class="fg"><b>${fmin(s.ms)}</b><span>researching</span></div><div class="fg"><b>${allDiary().length}</b><span>sources logged</span></div></div></div>`}
+ else if(tab==='rhythm'){const day={},hours=new Array(24).fill(0);
+  for(const r of tk){const d=r.studied||ymd(r.acceptedAt||r.presentedAt);day[d]=(day[d]||0)+researchMs(r)/MIN;const h=new Date(r.startedAt||r.acceptedAt||r.presentedAt).getHours();hours[h]++}
+  for(const e of allDiary())day[e.date]=(day[e.date]||0)+(e.minutes||0)*.2;
+  const today=new Date();today.setHours(12,0,0,0);const start=new Date(today.getTime()-(17*7+((today.getDay()+6)%7))*DAY);
+  const cells=[];for(let i=0;i<18*7;i++){const d=new Date(start.getTime()+i*DAY),k=ymd(d.getTime()),m=day[k]||0,lv=m<=0?0:m<20?1:m<45?2:m<90?3:4;cells.push(d>today?'<i class="hm-x"></i>':`<i class="hm l${lv}" title="${d.toLocaleDateString('en-GB',{day:'numeric',month:'short'})}: ${Math.round(m)} min"></i>`)}
+  let streak=0;for(let d=new Date(today);;d=new Date(d.getTime()-DAY)){if(day[ymd(d.getTime())])streak++;else if(ymd(d.getTime())!==ymd(today.getTime()))break;if(streak>400)break}
+  const hm=Math.max(1,...hours),peak=hours.indexOf(Math.max(...hours)),C=110;
+  const ring=hours.map((v,h)=>{const a=h/24*Math.PI*2-Math.PI/2,l=44+50*v/hm;return `<line x1="${(C+Math.cos(a)*40).toFixed(1)}" y1="${(C+Math.sin(a)*40).toFixed(1)}" x2="${(C+Math.cos(a)*l).toFixed(1)}" y2="${(C+Math.sin(a)*l).toFixed(1)}" class="rg ${h===peak&&v?'pk':''}"><title>${h}:00, ${v} topic${v===1?'':'s'}</title></line>`}).join('');
+  const weeks=[];for(let i=7;i>=0;i--){const st=s.wk-i*7*DAY;weeks.push(recs().filter(r=>r.learntAt&&doneAt(r)>=st&&doneAt(r)<st+7*DAY).length)}const wm=Math.max(1,...weeks);
+  const ph=peak<5?'after midnight':peak<12?'in the morning':peak<17?'in the afternoon':peak<21?'in the evening':'late at night';
+  pane=`<div class="ins-grid rhythm"><div class="card heat"><h3>Last 18 weeks</h3><div class="hmap">${cells.join('')}</div><p class="mute small">Darker days had more research time. ${streak>1?`Current run: ${streak} days. Nice, but nothing breaks if it stops.`:'No streak counter to protect. Come back whenever.'}</p></div>
+   <div class="card clockc"><h3>When you start</h3><svg viewBox="0 0 220 220" role="img" aria-label="Topics started by hour of day">${ring}<circle cx="${C}" cy="${C}" r="34" class="wh-core"/><text x="${C}" y="${C+6}" text-anchor="middle" class="wh-mid">${tk.length?String(peak).padStart(2,'0')+':00':'–'}</text></svg><p class="mute small">${tk.length?`Most topics start ${ph}.`:'Your rhythm appears after a few topics.'}</p></div>
+   <div class="card weeksc"><h3>Learnt per week</h3><div class="wbars">${weeks.map((n,i)=>`<span class="${i===7?'cur':''}"><i style="height:${Math.round(100*n/wm)}%"></i><b>${n||''}</b></span>`).join('')}</div><p class="mute small">${s.week} this week, ${s.month} this month.</p></div></div>`}
+ else if(tab==='map'){const mx=Math.max(1,...Object.values(s.ex)),un={};for(const t of unseen())un[t.cat]=(un[t.cat]||0)+1;const lt={};for(const r of recs())if(r.learntAt)lt[r.topic.cat]=(lt[r.topic.cat]||0)+1;
+  pane=`<div class="ins-map">${['L','B','R'].map(z=>`<div class="zcol"><h3 class="zh"><i class="zd zd-${z}"></i>${ZNAME[z]}</h3><div class="mtiles">${CATS.filter(([k])=>(ZONE[k]||'B')===z).map(([k,n])=>{const p=s.ex[k]?Math.round(18+82*s.ex[k]/mx):0;return `<button class="mt ${p>52?'d':''}" style="--p:${p}%;--zc:var(--z${z.toLowerCase()})" data-act="drawcat" data-cat="${k}" title="Draw a topic from ${esc(n)}"><b>${esc(SHORT[k]||n)}</b><span>${lt[k]||0} learnt, ${un[k]||0} waiting</span></button>`}).join('')}</div></div>`).join('')}</div><p class="mute small ins-foot">Deeper colour means more explored. Tap any subject to draw a topic from it.</p>`}
+ else if(tab==='queue'){const dl=allDiary().slice(0,5);
+  pane=`<div class="ins-grid queue"><div class="card"><h3>Ready to reflect</h3>${aw.length?`<ul class="list">${aw.slice(0,5).map(rowHTML).join('')}</ul>`:'<p class="empty">Nothing waiting.</p>'}</div>
+  <div class="card"><h3>Due for a revisit</h3>${!S.settings.revisions?'<p class="empty">Revisit prompts are off in Settings.</p>':due.length?`<ul class="qlist">${due.slice(0,5).map(d=>`<li><button class="lnkbtn" data-act="entry" data-id="${esc(d.r.id)}">${esc(d.r.topic.title)}</button><span class="mute small">${REV[d.k]}-day revisit</span><span class="acts"><button class="btn sm" data-act="revised" data-id="${esc(d.r.id)}">Revised it</button><button class="btn sm ghost" data-act="revskip" data-id="${esc(d.r.id)}">Skip</button></span></li>`).join('')}</ul>`:'<p class="empty">Nothing due. Revisits come 2, 7 and 30 days after you learn something.</p>'}</div>
+  <div class="card"><h3>Recently logged</h3>${dl.length?`<ul class="qlist">${dl.map(e=>`<li><span class="dkind">${kic(e.kind)}</span><a href="${esc(e.url||'#diary')}" ${e.url?'target="_blank" rel="noopener noreferrer"':''}>${esc(e.title)}</a><span class="mute small">${esc(fdate(new Date(e.date+'T12:00').getTime()))}</span></li>`).join('')}</ul><p><a class="btn sm" href="#diary">Open the diary</a></p>`:'<p class="empty">Press Done on a source in any session and it appears here.</p>'}</div></div>`}
+ else{const got=S.meta.traits||{};pane=`<div class="traits">${TRAITS.map(([id,name,how,line])=>`<div class="tcard ${got[id]?'got':''}"><span class="trait-ic" aria-hidden="true"><i></i></span><b>${esc(got[id]?name:'Not yet')}</b><p>${esc(got[id]?line.replace('{cat}','one subject'):how)}</p>${got[id]?`<small>${esc(fdate(got[id]))}</small>`:''}</div>`).join('')}</div><p class="mute small ins-foot">${Object.keys(got).length} of ${TRAITS.length}. Traits notice how you learn. None of them are goals.</p>`}
+ return `<div class="ins wrap"><header class="ins-h"><h1>${s.learnt?`${s.learnt} learnt across ${s.cats} subject${s.cats===1?'':'s'}`:'Your learning, at a glance'}</h1><nav class="ins-tabs" role="tablist">${T.map(([k,l])=>`<a role="tab" href="#insights/${k}" aria-selected="${tab===k}">${l}${badge[k]?`<em>${badge[k]}</em>`:''}</a>`).join('')}</nav></header><div class="ins-pane">${pane}</div></div>`}
 function vReflect(){const r=S.records[S.activeId];if(!r||!taken(r))return vSession();const t=r.topic,p=r.pack||{},qz=r.quiz,qb=aiBusy.has('quiz:'+r.id),cb=aiBusy.has('chal:'+r.id),fb=aiBusy.has('fb:'+r.id);
  const ans=qz?qz.qs.filter(q=>q.pick!=null).length:0;
  const quiz=qz?`<div class="quiz">${qz.qs.map((q,i)=>`<div class="qq"><p class="qt">${esc(q.q)}</p><div class="opts">${q.options.map((o,j)=>{const c=q.pick==null?'':j===q.answer?'right':j===q.pick?'wrong':'';return `<button class="opt ${c}" data-act="qpick" data-q="${i}" data-o="${j}" ${q.pick!=null?'disabled':''}>${esc(o)}</button>`}).join('')}</div>${q.pick!=null?`<p class="why"><strong>${q.pick===q.answer?'Right.':'Not quite.'}</strong> ${esc(q.why)}</p>`:''}</div>`).join('')}</div>
@@ -671,24 +670,34 @@ function mountGraph(){const box=$('#gbox');if(!box)return;const d3=window.d3;
  if(G.sim)G.sim.stop();const data=UI.syn.cache,W=box.clientWidth,H=box.clientHeight,vis=visEdges(data);G.vis=vis;
  G.deg={};vis.forEach(e=>{G.deg[eid(e.source)]=(G.deg[eid(e.source)]||0)+1;G.deg[eid(e.target)]=(G.deg[eid(e.target)]||0)+1});
  const svg=d3.select(box).append('svg').attr('viewBox',`0 0 ${W} ${H}`).attr('role','img').attr('aria-label','Map of your topics and the connections between them');
+ const defs=svg.append('defs');
+ const lg=(id,stops,r)=>{const g=defs.append('radialGradient').attr('id',id).attr('r',r||'60%');stops.forEach(([o,c,a])=>g.append('stop').attr('offset',o).attr('stop-color',c).attr('stop-opacity',a))};
+ lg('gl-L',[[0,'#7fd4ff',.16],[.7,'#3b4bd6',.06],[1,'#100c2b',0]]);lg('gl-R',[[0,'#f26db8',.15],[.7,'#7a3bd6',.05],[1,'#100c2b',0]]);lg('gl-B',[[0,'#ffd36e',.14],[1,'#100c2b',0]]);
+ ['L','R','B'].forEach(zn=>lg('ng-'+zn,[[0,'#ffffff',1],[.35,ZHEX[zn],1],[1,ZHEX[zn],.55]],'65%'));
+ const gf=defs.append('filter').attr('id','gglow').attr('x','-80%').attr('y','-80%').attr('width','260%').attr('height','260%');gf.append('feGaussianBlur').attr('stdDeviation',4).attr('result','b');const fm=gf.append('feMerge');fm.append('feMergeNode').attr('in','b');fm.append('feMergeNode').attr('in','SourceGraphic');
+ const stars=svg.insert('g',':first-child').attr('class','gstars');for(let i=0;i<70;i++){const a=hashf('s'+i),b=hashf('t'+i);stars.append('circle').attr('cx',(a*W).toFixed(1)).attr('cy',(b*H).toFixed(1)).attr('r',(.4+hashf('r'+i)*1.1).toFixed(2)).style('animation-delay',(-hashf('d'+i)*6).toFixed(2)+'s')}
  const z=svg.append('g'),sil=z.append('g').attr('class','sil');
- [[.28,.47,.205,.42],[.72,.47,.205,.42]].forEach(([cx,cy,rx,ry])=>sil.append('ellipse').attr('cx',W*cx).attr('cy',H*cy).attr('rx',W*rx).attr('ry',H*ry));
- sil.append('ellipse').attr('cx',W*.5).attr('cy',H*.925).attr('rx',W*.15).attr('ry',H*.05);
- sil.append('line').attr('x1',W*.5).attr('x2',W*.5).attr('y1',H*.06).attr('y2',H*.86).attr('stroke-dasharray','3 6');
- [['Analytic',.07,'start'],['Bridge',.5,'middle'],['Expressive',.93,'end']].forEach(([t,x,a])=>sil.append('text').attr('x',W*x).attr('y',H*.04+10).attr('text-anchor',a).text(t));
+ const lobe=(cx,side)=>{const x=W*cx,y=H*.47,rx=W*.215,ry=H*.43,k=side;return `M${x+k*rx*.92},${y-ry*.25} C${x+k*rx*1.05},${y-ry*.9} ${x-k*rx*.2},${y-ry*1.08} ${x-k*rx*.86},${y-ry*.66} C${x-k*rx*1.06},${y-ry*.3} ${x-k*rx*1.02},${y+ry*.5} ${x-k*rx*.7},${y+ry*.86} C${x-k*rx*.2},${y+ry*1.1} ${x+k*rx*.6},${y+ry*.92} ${x+k*rx*.96},${y+ry*.42} C${x+k*rx*1.06},${y+ry*.15} ${x+k*rx*1.02},${y-ry*.05} ${x+k*rx*.92},${y-ry*.25}Z`};
+ sil.append('path').attr('class','lobe').attr('d',lobe(.285,-1)).attr('fill','url(#gl-L)');sil.append('path').attr('class','lobe').attr('d',lobe(.715,1)).attr('fill','url(#gl-R)');
+ sil.append('ellipse').attr('class','lobe').attr('cx',W*.5).attr('cy',H*.47).attr('rx',W*.09).attr('ry',H*.3).attr('fill','url(#gl-B)').attr('stroke','none');
+ for(let i=0;i<9;i++){const sd=i%2?1:-1,cx=W*(sd<0?.285:.715),y=H*(.16+i*.075),w=W*(.08+hashf('g'+i)*.08),off=(hashf('o'+i)-.5)*W*.08;sil.append('path').attr('class','gyrus').attr('d',`M${cx+off-w},${y} q${w*.5},${-H*.035} ${w},0 t${w},0`)}
+ sil.append('line').attr('x1',W*.5).attr('x2',W*.5).attr('y1',H*.08).attr('y2',H*.86).attr('stroke-dasharray','2 7');
+ [['Analytic',.07,'start','L'],['Bridge',.5,'middle','B'],['Expressive',.93,'end','R']].forEach(([t,x,a,zn])=>sil.append('text').attr('x',W*x).attr('y',H*.04+10).attr('text-anchor',a).attr('class','zl z-'+zn).text(t));
  sil.append('text').attr('x',W*.5).attr('y',H*.995-4).attr('text-anchor','middle').attr('class','sm').text('front of the brain at the top');
  const lk=z.append('g'),nd=z.append('g'),lb=z.append('g');
  const nodes=data.nodes;nodes.forEach(n=>{const p=G.pos[n.id];if(p){n.x=p[0]*W;n.y=p[1]*H}else if(n.x==null){const t=TOP[n.cat]||[.5,.5],h=hashf(n.id);n.x=(t[0]+(h-.5)*.06)*W;n.y=(t[1]+(hashf(n.id+'y')-.5)*.06)*H}});
- G.linkSel=lk.selectAll('line').data(vis).join('line').attr('class',e=>'e e-'+e.type+(e.cross?' cross':''));
+ G.linkSel=lk.selectAll('path.e').data(vis).join('path').attr('class',e=>'e e-'+e.type+(e.cross?' cross':''));
+ G.sigSel=lk.selectAll('path.sig').data(vis.filter(e=>e.type!=='shared')).join('path').attr('class',e=>'sig s-'+e.type).style('animation-delay',e=>(-hashf(e.k||'x')*3).toFixed(2)+'s');
  G.nodeSel=nd.selectAll('g').data(nodes,d=>d.id).join('g').attr('class','n').attr('tabindex',0).attr('role','button').attr('aria-label',d=>d.r.topic.title);
  G.nodeSel.append('circle').attr('class','halo').attr('r',d=>nrad(d)+5).attr('stroke',d=>ZHEX[d.zone]).style('display',d=>d.learnt?null:'none');
- G.nodeSel.append('circle').attr('class','core').attr('r',nrad).attr('fill',d=>ZHEX[d.zone]);
+ G.nodeSel.append('circle').attr('class','core').attr('r',nrad).attr('fill',d=>`url(#ng-${d.zone})`).attr('filter',d=>d.learnt?'url(#gglow)':null);
  G.lblSel=lb.selectAll('text').data(nodes,d=>d.id).join('text').attr('class','lbl').attr('dy',d=>-nrad(d)-7).attr('text-anchor','middle').text(d=>{const t=d.r.topic.title;return t.length>34?t.slice(0,32)+'…':t});
  const fx=d=>(TOP[d.cat]||[.5,.5])[0]*W,fy=d=>(TOP[d.cat]||[.5,.5])[1]*H;
  const sim=G.sim=d3.forceSimulation(nodes).force('link',d3.forceLink(vis).id(d=>d.id).distance(e=>e.type==='yours'?60:80).strength(e=>e.type==='shared'?.08:.22))
   .force('charge',d3.forceManyBody().strength(-130)).force('x',d3.forceX(fx).strength(.17)).force('y',d3.forceY(fy).strength(.17)).force('col',d3.forceCollide(d=>nrad(d)+7))
   .alpha(Object.keys(G.pos).length?.35:1).on('tick',()=>{nodes.forEach(n=>{n.x=Math.max(14,Math.min(W-14,n.x));n.y=Math.max(22,Math.min(H-14,n.y));G.pos[n.id]=[n.x/W,n.y/H]});
-   G.linkSel.attr('x1',e=>e.source.x).attr('y1',e=>e.source.y).attr('x2',e=>e.target.x).attr('y2',e=>e.target.y);G.nodeSel.attr('transform',d=>`translate(${d.x},${d.y})`);G.lblSel.attr('x',d=>{const hw=Math.min(d.r.topic.title.length,34)*3.4;return Math.max(hw+6,Math.min(W-hw-6,d.x))}).attr('y',d=>d.y)});
+   const curve=e=>{const a=e.source,b=e.target,mx=(a.x+b.x)/2,my=(a.y+b.y)/2,dx=b.x-a.x,dy=b.y-a.y,k=.18*(hashf(e.k||'c')>.5?1:-1);return `M${a.x.toFixed(1)},${a.y.toFixed(1)} Q${(mx-dy*k).toFixed(1)},${(my+dx*k).toFixed(1)} ${b.x.toFixed(1)},${b.y.toFixed(1)}`};
+   G.linkSel.attr('d',curve);G.sigSel.attr('d',curve);G.nodeSel.attr('transform',d=>`translate(${d.x},${d.y})`);G.lblSel.attr('x',d=>{const hw=Math.min(d.r.topic.title.length,34)*3.4;return Math.max(hw+6,Math.min(W-hw-6,d.x))}).attr('y',d=>d.y)});
  if(RMQ.matches){sim.stop();for(let i=0;i<160;i++)sim.tick();sim.on('tick')()}
  G.nodeSel.call(d3.drag().on('start',(e,d)=>{if(!e.active)sim.alphaTarget(.25).restart();d.fx=d.x;d.fy=d.y}).on('drag',(e,d)=>{d.fx=e.x;d.fy=e.y}).on('end',(e,d)=>{if(!e.active)sim.alphaTarget(0);d.fx=null;d.fy=null}))
   .on('click',(e,d)=>{e.stopPropagation();selectNode(d.id)}).on('dblclick',(e,d)=>{e.stopPropagation();UI.viewId=d.id;location.hash='entry'})
@@ -702,13 +711,14 @@ function applyHL(){if(!G.nodeSel)return;const s=UI.syn.sel||G.hover,nb=new Set()
  const q=UI.syn.q.trim().toLowerCase(),few=UI.syn.cache.nodes.length<=16,m=d=>q&&d.r.topic.title.toLowerCase().includes(q);
  const dimN=d=>(s&&!nb.has(d.id))||(pn.size&&!pn.has(d.id));
  G.nodeSel.classed('dim',dimN).classed('sel',d=>d.id===UI.syn.sel).classed('match',m);
- G.linkSel.classed('dim',e=>(s&&e.source.id!==s&&e.target.id!==s)||(pk.size&&!pk.has(e.k))).classed('onpath',e=>pk.has(e.k));
+ const dimE=e=>(s&&e.source.id!==s&&e.target.id!==s)||(pk.size&&!pk.has(e.k));G.linkSel.classed('dim',dimE).classed('onpath',e=>pk.has(e.k));if(G.sigSel)G.sigSel.classed('dim',dimE).classed('hot',e=>!!s&&!dimE(e));
  G.lblSel.style('display',d=>(few||nb.has(d.id)||pn.has(d.id)||m(d)||(d.learnt&&(G.deg[d.id]||0)>=2))?null:'none').classed('dim',dimN)}
 function selectNode(id){UI.syn.sel=id||null;const p=$('#gpanel');if(p){p.innerHTML=panelHTML();rise(p.children)}applyHL()}
 function panelHTML(){const d=UI.syn.cache;if(!d)return '';const T=id=>S.records[id]?S.records[id].topic.title:id,vis=visEdges(d),sel=UI.syn.sel&&S.records[UI.syn.sel];
  if(sel){const mine=vis.filter(e=>eid(e.source)===sel.id||eid(e.target)===sel.id),busy=aiBusy.has('syn:'+sel.id),others=d.nodes.filter(n=>n.id!==sel.id);
   return `<div class="tags">${catTag(sel.topic.cat)}${stTag(status(sel))}</div><h2 style="margin-top:12px">${esc(sel.topic.title)}</h2><p class="mute">${esc(summ(sel))}</p>
   <div class="acts"><button class="btn sm" data-act="entry" data-id="${esc(sel.id)}">Open topic</button>${ST.ai?`<button class="btn sm dk" data-act="gfind" data-id="${esc(sel.id)}" ${busy?'disabled':''}>${busy?'Looking…':'Find connections'}</button>`:''}<button class="btn sm dk" data-act="gsel" data-id="">Overview</button></div>
+  ${(sel.diary||[]).length?`<h3>Logged from this topic (${sel.diary.length})</h3><ul class="glist">${sel.diary.slice(-6).reverse().map(e=>`<li><a href="${esc(e.url||'#')}" target="_blank" rel="noopener noreferrer"><b>${esc(e.title)}</b><span>${esc(KIND[e.kind]?KIND[e.kind][0]:'Read')} on ${esc(fdate(new Date(e.date+'T12:00').getTime()))}${e.rating?', '+'\u2605'.repeat(e.rating):''}</span></a></li>`).join('')}</ul>`:''}
   <h3>Connections (${mine.length})</h3>${mine.length?`<ul class="glist">${mine.map(e=>{const o=eid(e.source)===sel.id?eid(e.target):eid(e.source);return `<li><button data-act="gsel" data-id="${esc(o)}"><b>${esc(T(o))}</b>${e.whys.filter(w=>UI.syn.types.has(w.type)).slice(0,2).map(w=>`<span><i class="sw sw-${w.type}"></i>${esc(w.why)}</span>`).join('')}</button></li>`}).join('')}</ul>`:`<p class="mute">No connections yet. ${ST.ai?'Ask your AI to look, or link one yourself below.':'Link one yourself below.'}</p>`}
   ${others.length?`<h3>Connect it yourself</h3><label class="lab" for="g-lk-to">Connects to</label><select id="g-lk-to">${others.map(n=>`<option value="${esc(n.id)}">${esc(n.r.topic.title)}</option>`).join('')}</select><label class="lab" for="g-lk-note" style="margin-top:10px">How they connect</label><textarea id="g-lk-note" rows="2"></textarea><p style="margin-top:10px"><button class="btn sm hot" data-act="glink" data-id="${esc(sel.id)}">Save connection</button></p>`:''}`}
  const deg={};vis.forEach(e=>{deg[eid(e.source)]=(deg[eid(e.source)]||0)+1;deg[eid(e.target)]=(deg[eid(e.target)]||0)+1});
@@ -739,7 +749,7 @@ EARLIER TOPICS:
 ${others.map(o=>`- [${o.id}] ${o.topic.title} (${CAT[o.topic.cat]}): ${summ(o)}`).join('\n')}
 
 Find up to 5 genuine, non-obvious intellectual connections between the NEW TOPIC and the earlier topics: a shared mechanism, a causal or historical link, the same underlying idea in another field, or an illuminating contrast. Skip weak links such as merely sharing a category. Each "why" is one specific sentence a curious person could say aloud in conversation. Use well-established knowledge and do not invent facts.
-Reply with only JSON: [{"to":"<an id from the list>","kind":"mechanism|cause|history|analogy|contrast","strength":2,"why":"..."}] with strength from 1 to 3. Reply [] if there are none.`);
+Reply with only JSON: [{"to":"<an id from the list>","kind":"mechanism|cause|history|analogy|contrast","strength":2,"why":"..."}] with strength from 1 to 3. Reply [] if there are none.`,'main');
   const ids=new Set(others.map(o=>o.id));r.synapses=(Array.isArray(v)?v:[]).filter(x=>x&&ids.has(x.to)&&str(x.why)).slice(0,5).map(x=>({to:x.to,why:str(x.why,400),kind:str(x.kind,20),strength:[1,2,3].includes(+x.strength)?+x.strength:2,at:now()}));r.synAt=now();persistRec(r);
   if(r.synapses.length)toast(`${r.synapses.length} new connection${r.synapses.length>1?'s':''} for "${r.topic.title.slice(0,48)}". See Synapses.`);else if(!silent)toast('No strong connections yet. They will appear as you learn more.')}
  catch(e){if(!silent)toast(aiMsg(e))}finally{aiBusy.delete(k);if(route()==='synapses')render()}}
@@ -751,7 +761,7 @@ ${list.map(o=>`- [${o.id}] ${o.topic.title} (${CAT[o.topic.cat]}): ${summ(o)}`).
 Pairs already connected (skip them): ${[...have].join(', ')||'none'}
 
 Find up to 12 of the strongest, non-obvious intellectual connections between pairs of these topics: a shared mechanism, a causal or historical link, the same underlying idea in another field, or an illuminating contrast. Prefer pairs from different subjects. Each "why" is one specific sentence a curious person could say aloud. Use well-established knowledge and do not invent facts.
-Reply with only JSON: [{"a":"<id>","b":"<id>","kind":"mechanism|cause|history|analogy|contrast","strength":2,"why":"..."}]`);
+Reply with only JSON: [{"a":"<id>","b":"<id>","kind":"mechanism|cause|history|analogy|contrast","strength":2,"why":"..."}]`,'main');
   const ids=new Set(list.map(o=>o.id));let n=0;for(const x of Array.isArray(v)?v:[]){if(!x||!ids.has(x.a)||!ids.has(x.b)||x.a===x.b||!str(x.why))continue;const key=[x.a,x.b].sort().join('|');if(have.has(key))continue;have.add(key);const r=S.records[x.a];r.synapses=(r.synapses||[]).concat({to:x.b,why:str(x.why,400),kind:str(x.kind,20),strength:[1,2,3].includes(+x.strength)?+x.strength:2,at:now()}).slice(-12);persistRec(r);n++}
   toast(n?`Found ${n} new connection${n>1?'s':''}.`:'No new strong connections this time.')}
  catch(e){toast(aiMsg(e))}finally{aiBusy.delete(k);render()}}
@@ -769,6 +779,274 @@ async function doImport(text){let o;try{o=JSON.parse(text)}catch(e){toast('That 
   persist();await flush();toast(`Imported ${Object.keys(S.records).length} topics${bad?`, skipped ${bad} unreadable`:''}.`);render()}
 async function eraseAll(){if(ST.loadFailed){toast('Storage is unreachable, so erasing is paused.');return}const keep={settings:S.settings,secrets:S.secrets,profile:S.profile};S=fresh();Object.assign(S,keep);S.meta.erasedAt=now();persist();UI.shownId=null;
  await flush();toast('Your topics and notes were erased.');render()}
+
+/* ---------- Research: session length, Wikipedia, quick outline, deep research, checked links ---------- */
+const PLAN_OPTS=[30,60,90,120];
+const planMin=r=>(r&&r.plan&&PLAN_OPTS.includes(+r.plan.minutes))?+r.plan.minutes:({1:30,2:60,3:90}[r&&r.topic&&r.topic.diff]||30);
+const PH_FR=[[0,1/6,'Context','Get the background and the standard account'],[1/6,2/3,'Investigate','The central ideas, evidence and developments'],[2/3,5/6,'Push back','The strongest criticism or alternative'],[5/6,1,'Consolidate','Pull it together and form your own view']];
+const PHKEY=['context','investigate','pushback','consolidate'];
+const phasesFor=r=>{const M=planMin(r);return PH_FR.map(([a,b,n,d])=>[Math.round(a*M),Math.round(b*M),n,d])};
+const RS={};const rs=id=>RS[id]||(RS[id]={});
+
+/* Wikipedia: accurate tags and a real reading list, with or without AI */
+const WIKI=new Map();
+const wurl=t=>'https://en.wikipedia.org/wiki/'+encodeURIComponent(t.replace(/ /g,'_'));
+function wikiFor(t){if(WIKI.has(t.id))return WIKI.get(t.id);
+ const q=t.title.replace(/[“”"‘’?!:]/g,' ').replace(/'s\b/g,'').replace(/\b(the idea of|why|how|what|when|who|does|do|did|is|are|was|were|should|could|can|really|actually|a bit of both|or)\b/gi,' ').replace(/\s+/g,' ').trim();
+ const p=(async()=>{const j=await (await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=8&srprop=wordcount&srsearch='+encodeURIComponent(q),{credentials:'omit',referrerPolicy:'no-referrer'})).json();
+  const hits=((j.query&&j.query.search)||[]).filter(h=>!/^(List of|Index of|Outline of|Timeline of|Glossary of)|\(disambiguation\)|^\d{4} in /i.test(h.title)&&h.wordcount>300);
+  if(!hits.length)return null;let sum=null;
+  try{sum=await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(hits[0].title.replace(/ /g,'_')),{credentials:'omit',referrerPolicy:'no-referrer'})).json()}catch(e){}
+  return {title:hits[0].title,extract:sum&&sum.type!=='disambiguation'&&sum.extract?str(sum.extract,1100):'',url:wurl(hits[0].title),
+   pages:hits.slice(0,5).map(h=>({title:h.title,url:wurl(h.title),minutes:Math.max(3,Math.round((h.wordcount||1500)/230))}))}})().catch(()=>null);
+ WIKI.set(t.id,p);return p}
+function wikiTags(w){const out=[];for(const p of (w&&w.pages)||[]){const t=p.title.replace(/\s*\(.*\)$/,'');if(t.length>40)continue;const lo=t.toLowerCase();
+ if(out.some(o=>o.toLowerCase().includes(lo)||lo.includes(o.toLowerCase())))continue;out.push(t);if(out.length>=3)break}return out}
+const ytSearch=q=>'https://www.youtube.com/results?search_query='+encodeURIComponent(q);
+function baseMaterials(r){const w=r.wiki,q=r.topic.title.replace(/\?$/,''),M=planMin(r),out=[];
+ (w&&w.pages||[]).slice(0,3).forEach((p,i)=>out.push({id:'w'+i,kind:'read',title:p.title,url:p.url,site:'Wikipedia',minutes:Math.min(p.minutes,i?15:20),phase:i?'investigate':'context',why:i?'Related article for wider context.':'The overview: timeline, key names and the standard account.',ok:true,src:'wiki'}));
+ out.push({id:'ys',kind:'watch',title:'Explainers and lectures on YouTube',url:ytSearch(q+' explained'),site:'YouTube search',minutes:Math.round(M/4),phase:'investigate',why:'Pick one talk from a channel you trust.',ok:true,search:true,src:'search'});
+ out.push({id:'cs',kind:'read',title:'The case against',url:'https://www.google.com/search?q='+encodeURIComponent(q+' criticism'),site:'Google search',minutes:Math.round(M/6),phase:'pushback',why:'Find the strongest opposing argument.',ok:true,search:true,src:'search'});
+ return out}
+
+/* Prompts: a fast outline, then a researched plan */
+function quickPrompt(r){const t=r.topic;return `Fast first outline for a self-study session. Be accurate; if unsure, say less. No preamble.
+Topic: "${t.title}"
+Category: ${CAT[t.cat]}. Difficulty: ${DIFF[t.diff]}. Context: ${t.hook}
+${lensLine()}
+Reply with only JSON:
+{"gist":"2 sentences: what this is and why it matters",
+"tags":["3 to 5 precise concepts, people, places or terms that define this topic, 1 to 3 words each, as they would appear as encyclopedia article titles; never generic words such as idea, state, power, history"],
+"outline":[{"h":"short heading","points":["2 short points"]}],
+"questions":["4 research questions; one asks for the strongest counter-argument; one asks for a concrete case"],
+"terms":[{"term":"...","hint":"a direction in at most 10 words"}],
+"minutes":60}
+outline has 4 sections in this order: background, the core idea, the debate, why it matters now. minutes is 30, 60, 90 or 120: the time a curious adult needs for a solid first understanding.`}
+function deepPrompt(r){const t=r.topic,M=planMin(r),q=x=>Math.round(M*x);return `Use web search. Build a ${M}-minute self-study plan and overview on this topic for a curious adult who wants to understand it well enough to discuss it with a well-read friend.
+Topic: "${t.title}"
+Category: ${CAT[t.cat]}. Difficulty: ${DIFF[t.diff]}. Context: ${t.hook}
+
+Materials:
+- Find real, currently available, free-to-access materials: at least 2 videos (lectures, explainers, documentaries or talks from reputable channels, ideally on YouTube) and at least 3 readings (long-form explainers, quality journalism, reports, academic summaries, encyclopedia entries). A podcast episode is welcome.
+- Prefer reputable publishers and real experts. Avoid paywalls, listicles, content farms and AI-generated pages.
+- Only include URLs that appeared in your search results in this session, copied exactly. Never build or guess a URL. For videos give the direct watch URL.
+- Fit them into ${M} minutes across four phases: context (about ${q(1/6)} min), investigate (about ${q(1/2)} min), pushback (about ${q(1/6)} min, the strongest opposing case) and consolidate (about ${q(1/6)} min, mostly the reader's own notes, so at most one short item). Total material time about ${q(.8)} minutes. Give each item realistic minutes (video length, or reading time at 230 words per minute).
+Overview: what someone needs to know, grounded in what you found. Use Indian and international examples where relevant. Where values are contested, represent workers, consumers and affected communities, and give the strongest opposing arguments fairly. British English. No em dashes.
+${lensLine()}
+
+Reply with only JSON, no text before or after:
+{"tags":["3 to 5 precise concepts, as encyclopedia article titles"],
+"overview":{"summary":"5 to 7 sentences","know":["6 to 8 essential points, one sentence each"],"timeline":[{"when":"year or date","what":"one line"}],"debates":[{"view":"a position","case":"its best argument in one sentence"}],"terms":[{"term":"...","meaning":"plain one-sentence definition"}]},
+"materials":[{"kind":"watch|read|listen","title":"exact published title","url":"https://...","site":"publisher or channel","minutes":12,"phase":"context|investigate|pushback|consolidate","why":"what it gives you, one line","covers":"one sentence on what the source itself says"}],
+"questions":["4 research questions; one asks for the strongest counter-argument; one asks for a concrete case"],
+"objectives":["3, each starting with a verb"],
+"contemporary":false,"dateNote":""}`}
+
+/* Running the two passes */
+async function askTier(prompt,tier,mode,signal){if(!ST.ai)throw new AIError('unavailable','Connect an AI in Settings to use this.');const c=aiCfg();
+ const model=tier==='fast'?(c.fast||c.model):c.model;const out=await complete(c.provider,S.secrets[c.provider],model,prompt,{mode,signal});ST.aiState='ready';return out}
+function cleanTags(a){return strs(a,5,40).map(x=>x.replace(/^#/,'')).filter(x=>!/^(idea|state|power|history|society|people|world|theory|concept|topic)$/i.test(x)).slice(0,5)}
+function applyQuick(r,v){if(!v||typeof v!=='object')return;
+ r.quick={gist:str(v.gist,500),outline:(Array.isArray(v.outline)?v.outline:[]).map(o=>({h:str(o&&o.h,80),points:strs(o&&o.points,3,200)})).filter(o=>o.h).slice(0,5),at:now()};
+ const tg=cleanTags(v.tags);if(tg.length&&!(r.research&&r.research.state==='done'))r.tags=tg;
+ if((!r.plan||!r.plan.user)&&PLAN_OPTS.includes(+v.minutes)&&!(r.timer&&r.timer.acc))r.plan={minutes:+v.minutes,auto:true};
+ if(!r.pack||r.pack.offline){const p=cleanPack({why:v.gist,questions:v.questions,terms:v.terms,objectives:[],searches:[]},r.topic,'ai');if(!p.offline){p.quick=true;p.searches=(r.pack&&r.pack.searches)||offlinePack(r.topic).searches;r.pack=p}}
+ persistRec(r)}
+function runQuick(r){const k=rs(r.id);if(k.quick||r.quick||!ST.ai)return k.quick||Promise.resolve();
+ k.quick=(async()=>{try{applyQuick(r,await askTier(quickPrompt(r),'fast','quick'))}catch(e){k.qerr=e}finally{refreshTopic(r)}})();return k.quick}
+function cleanOverview(o){o=o&&typeof o==='object'?o:{};return {summary:str(o.summary,1600),know:strs(o.know,9,320),
+ timeline:(Array.isArray(o.timeline)?o.timeline:[]).map(x=>({when:str(x&&x.when,40),what:str(x&&x.what,220)})).filter(x=>x.what).slice(0,10),
+ debates:(Array.isArray(o.debates)?o.debates:[]).map(x=>({view:str(x&&x.view,120),case:str(x&&x.case,320)})).filter(x=>x.view).slice(0,5),
+ terms:(Array.isArray(o.terms)?o.terms:[]).map(x=>({term:str(x&&x.term,60),meaning:str(x&&x.meaning,260)})).filter(x=>x.term).slice(0,8)}}
+function cleanMaterials(a){return (Array.isArray(a)?a:[]).map((m,i)=>({id:'m'+i+'-'+hashf(String(m&&m.url)).toString(36).slice(2,6),kind:['watch','read','listen'].includes(m&&m.kind)?m.kind:'read',title:str(m&&m.title,200),url:typeof (m&&m.url)==='string'?m.url.trim().slice(0,1000):'',site:str(m&&m.site,80),minutes:Math.max(1,Math.min(120,Math.round(+(m&&m.minutes)||10))),phase:PHKEY.includes(m&&m.phase)?m.phase:'investigate',why:str(m&&m.why,220),covers:str(m&&m.covers,320)})).filter(m=>m.title&&/^https:\/\//.test(m.url)).slice(0,12)}
+async function checkLinks(urls){if(!urls.length)return {};const res=await api('POST','/api/links',{urls});if(!res.ok)return null;const by={};for(const x of res.results||[])by[x.url]=x;return by}
+function fitPlan(mats,M){const order=m=>PHKEY.indexOf(m.phase);mats.sort((a,b)=>order(a)-order(b));const cap=M*.95;let tot=0;const out=[];
+ for(const m of mats){if(tot+m.minutes>cap&&out.filter(x=>x.phase===m.phase).length)continue;out.push(m);tot+=m.minutes}return out}
+async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep;if(r.research&&r.research.state==='done'&&!force)return;
+ k.ctl=new AbortController();k.step='search';k.start=now();k.found=0;k.kept=0;refreshTopic(r);
+ k.deep=(async()=>{try{
+  const res=await askTier(deepPrompt(r),'main','search',k.ctl.signal);const txt=typeof res==='string'?res:res.text;const v=parseJSON(txt);
+  let mats=cleanMaterials(v.materials);const extra=((res&&res.sources)||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,6);
+  k.step='check';k.found=mats.length;refreshTopic(r);
+  const by=await checkLinks([...mats.map(m=>m.url),...(mats.length<4?extra.map(s=>s.url):[])].slice(0,16));
+  if(by){mats=mats.map(m=>{const c=by[m.url];if(!c||c.ok===false)return null;const o=Object.assign({},m,{url:c.final||m.url,ok:c.ok===true?true:'maybe'});
+    if(c.minutes&&(c.kind==='video'||(o.kind==='read'&&Math.abs(c.minutes-o.minutes)>o.minutes)))o.minutes=Math.min(120,c.minutes);if(c.kind==='video')o.kind='watch';if(c.site&&!o.site)o.site=c.site;if(c.title)o.pageTitle=c.title;if(c.paywall)o.paywall=true;return o}).filter(Boolean);
+   if(mats.length<4)for(const s of extra){const c=by[s.url];if(!c||c.ok!==true||mats.some(m=>m.url===c.final))continue;mats.push({id:'g'+hashf(c.final).toString(36).slice(2,7),kind:c.kind==='video'?'watch':'read',title:c.title||s.title||c.site,url:c.final,site:c.site,minutes:c.minutes||10,phase:'investigate',why:'Found while researching this topic.',ok:true});if(mats.length>=6)break}}
+  else mats=mats.map(m=>Object.assign(m,{ok:'unchecked'}));
+  k.kept=mats.length;
+  if(mats.length<3&&r.wiki)mats=mats.concat(baseMaterials(r).filter(b=>b.src==='wiki'&&!mats.some(m=>m.url===b.url)));
+  r.materials=fitPlan(mats,planMin(r));r.overview=cleanOverview(v.overview);r.overview.at=now();r.overview.by=aiName();
+  const tg=cleanTags(v.tags);if(tg.length)r.tags=tg;
+  if(!r.pack||r.pack.offline||r.pack.quick||r.pack.by==='ai'||r.pack.by==='claude'){const p=cleanPack(Object.assign({why:(r.quick&&r.quick.gist)||(r.pack&&r.pack.why)},v,{searches:(r.pack&&r.pack.searches)||[],sources:[]}),r.topic,'ai');if(!p.offline)r.pack=p}
+  r.research={state:'done',at:now(),by:aiName(),found:k.found,kept:k.kept,checked:!!by};persistRec(r);landed(r)}
+ catch(e){k.err=e;if(!(e&&e.code==='cancelled'))r.research={state:'error',at:now(),msg:aiMsg(e)};refreshTopic(r)}
+ finally{k.deep=null;k.step=null;refreshTopic(r)}})();return k.deep}
+/** Everything a topic needs, started as early as possible: on reveal (prefetch) and on take. */
+function prepTopic(r,full){
+ wikiFor(r.topic).then(w=>{if(!w||!S.records[r.id])return;r.wiki=w;if(!(r.tags||[]).length)r.tags=wikiTags(w);if(!(r.materials||[]).length)r.materials=baseMaterials(r);persistRec(r);refreshTopic(r)});
+ if(ST.ai)runQuick(r);
+ if(full&&ST.ai&&!(r.research&&r.research.state==='done'))runDeep(r)}
+function landed(r){UI.landed=r.id;UI.fresh=new Set(['sources','overview']);
+ if(route()==='session'&&S.activeId===r.id)render();
+ else toast(`${aiName()} finished researching “${r.topic.title.slice(0,50)}”. ${r.research.kept} sources checked and ready.`)}
+/** Re-render only what shows a topic, without disturbing typing. */
+function refreshTopic(r){const rt=route();if(rt==='session'&&S.activeId===r.id){const a=document.activeElement;if(a&&a.id==='notes'){updateRail(r);return}render()}
+ else if(rt==='home'&&UI.shownId===r.id){const el=$('#hero .kw');if(el)el.outerHTML=tagChips(r)}}
+const tagList=r=>(r&&r.tags&&r.tags.length)?r.tags:keywords(r.topic||r,3);
+const tagChips=r=>{const k=tagList(r);return k.length?`<ul class="kw" aria-label="Key concepts">${k.slice(0,4).map((w,i)=>`<li style="--i:${i}">${esc(w)}</li>`).join('')}</ul>`:'<ul class="kw"></ul>'};
+
+/* ---------- Voice: one consistent character, drawn from how curious, scattered, deep-diving minds work ---------- */
+const VOICE={
+ quick:['Outline first. Rabbit holes after.','Finding the edges of the topic before the details pile up.','Sketching the shape of it, so the deep read has somewhere to land.','Five seconds of structure saves thirty minutes of wandering.'],
+ deep:['Opening the tabs so you don’t have to.','Following one link. Then the link inside that link.','Checking which videos are actually about this, not just titled like it.','Throwing out the ones behind a paywall.','Looking for the strongest argument against the obvious answer.','Separating what happened from what people say happened.','Fitting it into your plan. Roughly. Time is soft.','Reading past the first paragraph, which is where most sources stop.'],
+ check:['Clicking every link so you don’t hit a dead one.','Timing the videos. Exactly, not “about ten minutes”.'],
+ quiz:['Writing questions you can’t answer by vibes alone.','Making five questions. One of them is sneaky.'],
+ topics:['Hunting for twenty things you didn’t know you’d care about.'],
+ pick:n=>VOICE[n][Math.floor(Math.random()*VOICE[n].length)],
+};
+function overLine(m,M){if(m<M)return '';const x=m/M;
+ if(x>=2)return `Double your plan. When it clicks, it clicks. Write the one-line version now, while it’s vivid.`;
+ if(x>=1.5)return `${Math.round(m)} minutes in. Time blindness or genuine interest? Either way, note the best bit before it slips.`;
+ return `That’s your ${M} minutes. Wrap up, or ride it a little longer. Both are allowed.`}
+function heroLine(){const h=new Date().getHours(),gap=UI.gapDays||0;
+ if(gap>=7&&recs().length)return 'Welcome back. No streak to mourn, no backlog to clear. Pick up anything.';
+ if(h<5)return `It’s ${h===0?'midnight':h+'am'}. Prime rabbit-hole hours. The brief will still be here at breakfast.`;
+ if(h<10)return 'Morning brain is a different animal. A good time for the demanding ones.';
+ return 'One topic, a planned block of your own research, then ten minutes to make it stick.'}
+
+/* Traits: small recognitions unlocked by behaviour, never by streak pressure */
+const TRAITS=[
+ ['ignition','Ignition','Took your first topic.','The first one is the hardest to start. Done.'],
+ ['rabbit','Rabbit hole','Three topics in a row from one subject.','Three in a row from {cat}. Not lost, thorough.'],
+ ['special','Special interest','Eight topics in one subject.','{cat} has become your thing. Every circle needs the person who knows a lot about one thing.'],
+ ['wide','Wide angle','Ten subjects inside two weeks.','Ten subjects in two weeks. Generalists connect what specialists can’t.'],
+ ['hyper','Hyperfocus','A session that ran past twice its plan.','Twice your planned time. When it clicks, it clicks.'],
+ ['night','Night shift','Started a topic between midnight and 5am.','Some ideas only turn up after midnight. This was one.'],
+ ['tabs','Tab collector','Opened six sources on one topic.','Six sources on one topic. That’s not a mess, that’s a reading list.'],
+ ['picky','Picky, in a good way','Passed five topics, then took one.','Five passes, then a yes. Interest can’t be forced, only found.'],
+ ['infodump','Ready to infodump','Explained a topic in 120 words or more.','That explanation could carry a dinner party.'],
+ ['comeback','Comeback','Took a topic after a week or more away.','Back after a break. No backlog, no guilt, just the next thing.'],
+ ['deepend','Deep end','Learnt a demanding topic.','A demanding one, finished. Future you just got more interesting.'],
+ ['connector','Connector','Drew five connections by hand.','Five links drawn by hand. This is how ideas start talking to each other.'],
+ ['diarist','Diarist','Logged ten sources in your diary.','Ten things logged. Your diary is turning into a reading list people would borrow.'],
+];
+const TRAIT=Object.fromEntries(TRAITS.map(t=>[t[0],t]));
+function unlock(id,ctx){S.meta.traits=S.meta.traits||{};if(S.meta.traits[id]||!TRAIT[id])return;S.meta.traits[id]=now();persist();
+ const [,name,,line]=TRAIT[id];showTrait(name,line.replace('{cat}',ctx&&ctx.cat?CAT[ctx.cat]:'one subject'))}
+function showTrait(name,line){let el=$('#trait');if(!el){el=document.createElement('div');el.id='trait';el.className='trait';el.setAttribute('role','status');document.body.appendChild(el)}
+ el.innerHTML=`<span class="trait-ic" aria-hidden="true"><i></i></span><span><small>Trait unlocked</small><b>${esc(name)}</b><em>${esc(line)}</em></span><a href="#insights/traits" class="trait-go">See all</a>`;
+ el.classList.remove('on');void el.offsetWidth;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('on'),7000)}
+function traitsOnTake(r){const tk=recs().filter(taken).sort((a,b)=>(a.acceptedAt||0)-(b.acceptedAt||0));
+ if(tk.length>=1)unlock('ignition');
+ const last3=tk.slice(-3);if(last3.length===3&&last3.every(x=>x.topic.cat===r.topic.cat))unlock('rabbit',{cat:r.topic.cat});
+ if(tk.filter(x=>x.topic.cat===r.topic.cat).length>=8)unlock('special',{cat:r.topic.cat});
+ if(new Set(tk.filter(x=>(x.acceptedAt||0)>now()-14*DAY).map(x=>x.topic.cat)).size>=10)unlock('wide');
+ const h=new Date().getHours();if(h<5)unlock('night');
+ if((S.meta.passStreak||0)>=5)unlock('picky');S.meta.passStreak=0;
+ if((UI.gapDays||0)>=7)unlock('comeback')}
+
+/* ---------- Session ---------- */
+const KIND={watch:['Watch','video'],read:['Read','article'],listen:['Listen','podcast']};
+const KICON={watch:'<path d="M5 6.5h14v11H5z"/><path d="M10.5 9.5v5l4-2.5z"/>',read:'<path d="M4.5 6c2.5-1 5-1 7.5.6V19c-2.5-1.6-5-1.6-7.5-.6zM19.5 6c-2.5-1-5-1-7.5.6V19c2.5-1.6 5-1.6 7.5-.6z"/>',listen:'<path d="M5 14v-2a7 7 0 0114 0v2"/><rect x="4" y="13.5" width="3.5" height="5.5" rx="1.2"/><rect x="16.5" y="13.5" width="3.5" height="5.5" rx="1.2"/>'};
+const kic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">${KICON[k]||KICON.read}</svg>`;
+function updateRail(r){const el=$('#rail');if(!el)return;el.outerHTML=railHTML(r)}
+function railHTML(r){const k=RS[r.id]||{};
+ if(k.deep){const sec=Math.floor((now()-(k.start||now()))/1000);const step=k.step==='check'?`Checking ${k.found} links`:sec<12?'Searching the web':sec<35?'Reading what it found':'Writing your overview';
+  return `<div class="rail" id="rail" aria-live="polite"><span class="rail-pulse" aria-hidden="true"></span><span class="rail-txt"><b>${esc(aiName())} is researching</b><span>${step}. ${esc(k.line||(k.line=VOICE.pick(k.step==='check'?'check':'deep')))}</span></span><span class="rail-t">${Math.floor(sec/60)}:${pad2(sec%60)}</span></div>`}
+ if(UI.landed===r.id&&r.research&&r.research.state==='done')return `<div class="rail done" id="rail" role="status"><span class="rail-ok" aria-hidden="true">${icon('check')}</span><span class="rail-txt"><b>${esc(r.research.by||aiName())} finished the deep read</b><span>${r.research.kept} source${r.research.kept===1?'':'s'} ${r.research.checked?'checked and kept':'found'}, overview written. Nothing you wrote was touched.</span></span><button class="btn sm" data-act="landedok">Got it</button></div>`;
+ if(r.research&&r.research.state==='error')return `<div class="rail err" id="rail"><span class="rail-txt"><b>The deep read didn’t finish</b><span>${esc(r.research.msg||'')}</span></span><button class="btn sm" data-act="deepgo">Try again</button></div>`;
+ return '<div id="rail" hidden></div>'}
+setInterval(()=>{if(route()!=='session')return;const r=S.records[S.activeId];if(!r)return;const k=RS[r.id];if(k&&k.deep){if(Math.random()<.12)k.line=null;updateRail(r)}},1000);
+function matHTML(r,m){const lg=(r.diary||[]).some(d=>d.mid===m.id);const [verb]=KIND[m.kind]||KIND.read;
+ return `<li class="mat k-${m.kind}${m.search?' srch-m':''}"><a class="mat-main" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" data-act="matopen" data-mid="${esc(m.id)}"><span class="mat-ic">${kic(m.kind)}</span><span class="mat-t"><b>${esc(m.title)}</b><span>${esc(m.site||'')}${m.site?', ':''}${m.search?'search':verb.toLowerCase()} ${m.minutes} min${m.ok==='maybe'?', link not verified':''}${m.ok==='unchecked'?', unchecked':''}${m.paywall?', may be paywalled':''}</span></span></a>
+ ${m.why?`<p class="mat-why">${esc(m.why)}</p>`:''}${m.search?'':`<div class="mat-acts"><button class="btn sm ${lg?'on':''}" data-act="matdone" data-mid="${esc(m.id)}" aria-pressed="${lg}">${icon('check')}${lg?'Logged':'Done'}</button><button class="btn sm ghost" data-act="matlog" data-mid="${esc(m.id)}">Log with notes</button></div>`}</li>`}
+function sourcesHTML(r){const mats=r.materials||[],P=phasesFor(r),k=RS[r.id]||{},fresh=UI.fresh&&UI.fresh.has('sources')&&UI.landed===r.id;
+ const blocks=PHKEY.map((key,i)=>{const list=mats.filter(m=>m.phase===key),mins=list.reduce((a,m)=>a+m.minutes,0);
+  return `<li class="blk"><div class="blk-h"><span class="blk-n">${P[i][0]}–${P[i][1]} min</span><b>${P[i][2]}</b><span class="mute">${esc(P[i][3])}${mins?`, about ${mins} min of material`:''}</span></div>${list.length?`<ul class="mats">${list.map(m=>matHTML(r,m)).join('')}</ul>`:key==='consolidate'?`<p class="blk-own">Your own notes: the three things you’d tell a friend, and what would change your mind.</p>`:k.deep?'<p class="blk-own loading">Finding something good for this part…</p>':''}</li>`}).join('');
+ return `<section class="${fresh?'fresh':''}"><h2>Your ${planMin(r)}-minute plan</h2>${!ST.ai?aiNudge('brief'):''}<ol class="blocks">${blocks}</ol>
+ ${r.research&&r.research.state==='done'&&r.research.checked?`<p class="mute small">Links were opened and checked when this plan was made${mats.some(m=>m.kind==='watch'&&m.ok===true)?'; video lengths are exact':''}. Check publication dates against the events they describe.</p>`:''}</section>
+ <section><h2>Your research mission</h2><ol class="qs">${(r.pack&&r.pack.questions||[]).map(q=>`<li>${esc(q)}</li>`).join('')}</ol></section>
+ ${(r.pack&&r.pack.terms||[]).length?`<section><h2>Terms to get clear on</h2><dl class="terms">${r.pack.terms.map(x=>`<dt>${esc(x.term)}</dt><dd>${esc(x.hint)}</dd>`).join('')}</dl></section>`:''}
+ ${(r.pack&&r.pack.objectives||[]).length?`<section><h2>By the end you should be able to</h2><ul class="plain">${r.pack.objectives.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:''}
+ ${(r.pack&&r.pack.searches||[]).length?`<section><h2>Searches to start from</h2><ul class="srch">${r.pack.searches.map(s=>`<li><a href="${esc(s.where==='youtube'?ytSearch(s.q):'https://www.google.com/search?q='+encodeURIComponent(s.q))}" target="_blank" rel="noopener noreferrer"><span>${s.where==='youtube'?'YouTube':'Google'}</span>${esc(s.q)}</a></li>`).join('')}</ul></section>`:''}
+ ${threadsHTML(r)}${r.pack&&r.pack.dateNote?`<p class="note">${esc(r.pack.dateNote)}</p>`:''}
+ <p class="acts"><button class="btn sm ghost" data-act="logother">Log something you found yourself</button>${ST.ai&&!k.deep&&r.research&&r.research.state==='done'?'<button class="btn sm ghost" data-act="deepgo" data-confirm="Research again and replace the plan?">Research again</button>':''}</p>`}
+function overviewHTML(r){const o=r.overview,q=r.quick,w=r.wiki,k=RS[r.id]||{},fresh=UI.fresh&&UI.fresh.has('overview')&&UI.landed===r.id;
+ if(o&&(o.summary||o.know.length))return `<section class="ov ${fresh?'fresh':''}"><h2>The short version</h2><p class="ov-sum">${esc(o.summary)}</p>
+  ${o.know.length?`<h2>What you need to know</h2><ul class="know">${o.know.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}
+  ${o.timeline.length?`<h2>Timeline</h2><ol class="tl">${o.timeline.map(x=>`<li><b>${esc(x.when)}</b><span>${esc(x.what)}</span></li>`).join('')}</ol>`:''}
+  ${o.debates.length?`<h2>Where people disagree</h2><div class="deb">${o.debates.map(x=>`<div><b>${esc(x.view)}</b><p>${esc(x.case)}</p></div>`).join('')}</div>`:''}
+  ${o.terms.length?`<h2>Key terms</h2><dl class="terms">${o.terms.map(x=>`<dt>${esc(x.term)}</dt><dd>${esc(x.meaning)}</dd>`).join('')}</dl>`:''}
+  ${(r.materials||[]).some(m=>m.covers)?`<h2>What each source says</h2><ul class="covers">${r.materials.filter(m=>m.covers).map(m=>`<li><span class="mat-ic">${kic(m.kind)}</span><span><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.title)}</a><span>${esc(m.covers)}</span></span></li>`).join('')}</ul>`:''}
+  <p class="mute small">Written by ${esc(o.by||aiName())} from the sources it found, ${esc(fdate(o.at))}. AI can be wrong: check anything you plan to repeat.</p></section>`;
+ const wiki=w&&w.extract?`<section><h2>From Wikipedia: ${esc(w.title)}</h2><p class="ov-sum">${esc(w.extract)}</p><p><a class="btn sm" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${icon('external')}Read the full article</a></p><p class="mute small">Text from Wikipedia, CC BY-SA 4.0.</p></section>`:'';
+ if(q&&q.outline.length)return `<section class="ov"><h2>The shape of it</h2><p class="ov-sum">${esc(q.gist)}</p><div class="outline">${q.outline.map(x=>`<div><b>${esc(x.h)}</b><ul>${x.points.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`).join('')}</div>
+  ${k.deep?`<p class="mute small">This is the quick outline. The full overview, built from checked sources, lands here when the deep read finishes.</p>`:''}</section>${wiki}`;
+ return `${ST.ai?(k.deep||k.quick?`<p class="loading">${esc(VOICE.pick('quick'))}</p>`:''):aiNudge('brief')}${wiki||(ST.ai?'':'<p class="mute">The AI overview summarises every source in your plan. Without AI, the Wikipedia summary appears here when it loads.</p>')}`}
+function vSession(){const r=S.records[S.activeId];
+ if(!r||!taken(r))return `<div class="wrap pad blank"><h1>No topic in progress</h1><p class="mute">Fire one from the home screen, or reopen one from your library.</p><div class="acts"><button class="btn pri" data-act="draw">Fire a topic</button><a class="btn" href="#library">Open my library</a></div></div>`;
+ const t=r.topic,running=!!r.timer.run,M=planMin(r),P=phasesFor(r),v=UI.sview||'sources';
+ return `<div class="sess z${zoneOf(t.cat)}"><header class="sesshero"><div class="sh-art">${motif(t,{size:'hero'})}</div><div class="wrap sh-in">
+  <p class="meta">${catTag(t.cat)}${tag(DIFF[t.diff])}${stTag(status(r))}${r.revisits.length?tag('Revisit'):''}</p>
+  <h1>${esc(t.title)}</h1>${tagChips(r)}<p class="lede">${esc((r.quick&&r.quick.gist)||(r.pack&&r.pack.why)||t.hook)}</p></div></header>
+ <div class="wrap">
+ <div class="planbar"><span class="lab">Plan</span><div class="seg3" role="radiogroup" aria-label="Session length">${PLAN_OPTS.map(n=>`<button type="button" role="radio" aria-checked="${n===M}" data-act="plan" data-v="${n}">${n} min</button>`).join('')}</div><span class="mute small">${r.plan&&r.plan.auto?'Suggested for this topic. ':''}${DIFF[t.diff]} topics usually need about ${({1:30,2:60,3:90})[t.diff]||30}.</span></div>
+ <div class="clock" id="clock"><div><div class="dig"><span id="dig">${clockText(r)}</span><small> / ${M}:00</small></div><div class="digsub" id="digsub"></div></div>
+  <div class="ctl">${running?`<button class="btn" data-act="pause">Pause</button>`:`<button class="btn go" data-act="start">${elapsed(r)?'Resume':`Start the ${M} minutes`}</button>`}<button class="btn" data-act="reset" data-confirm="Reset to 0:00?">Reset</button></div>
+  <div class="track">${P.map(ph=>`<div class="seg" style="flex:${ph[1]-ph[0]}"><div class="bar"><i></i></div><b>${ph[0]}–${ph[1]} ${ph[2]}</b><span>${ph[3]}</span></div>`).join('')}</div></div>
+ ${railHTML(r)}
+ <div class="cols"><div class="brief"><div class="vtog" role="tablist" aria-label="View"><button role="tab" aria-selected="${v==='sources'}" data-act="sview" data-v="sources">${kic('read')}Sources and plan</button><button role="tab" aria-selected="${v==='overview'}" data-act="sview" data-v="overview">${icon('spark')}AI overview</button></div>
+  <div class="vpane" role="tabpanel">${v==='overview'?overviewHTML(r):sourcesHTML(r)}</div></div>
+ <aside class="side" id="notes-panel"><label class="lab" for="notes">Research notes</label><textarea id="notes" data-f="notes" rows="13" placeholder="Claims, names, dates, and where you found them.">${esc(r.notes)}</textarea><p class="mute small" id="notesState">${r.notes?'Saved.':'Notes save as you type.'}</p>
+ <button class="btn hot wide" data-act="reflectgo">Done researching: reflect</button><button class="btn wide" data-act="reflect" data-id="${esc(r.id)}">Record what I learnt</button><button class="btn ghost wide" data-act="skiptopic" data-confirm="Retire this topic for good?">Skip this topic</button></aside></div></div>
+ <div class="sbar" role="region" aria-label="Session controls"><span class="sdig" id="sdig">${clockText(r)}</span>${running?`<button class="btn sm" data-act="pause">Pause</button>`:`<button class="btn sm go" data-act="start">${elapsed(r)?'Resume':'Start'}</button>`}<a class="btn sm" href="#notes-panel" data-act="jumpnotes">Notes</a><button class="btn sm hot" data-act="reflectgo">Reflect</button></div></div>`}
+
+/* ---------- Ignition: the in-between screen while the outline is written ---------- */
+async function ignite(r){if(RMQ.matches)return;const t=r.topic,el=document.createElement('div');el.className='ignite z'+zoneOf(t.cat);el.setAttribute('role','status');
+ el.innerHTML=`<div class="ig-art">${motif(t,{size:'hero'})}</div><div class="ig-in"><p class="ig-sub"><i class="zd zd-${zoneOf(t.cat)}"></i>${esc(CAT[t.cat])}</p><h2>${esc(t.title)}</h2><p class="ig-line">${esc(VOICE.pick(ST.ai?'quick':'deep'))}</p><span class="ig-bar"><i></i></span></div>`;
+ document.body.appendChild(el);const t0=now();
+ const ready=ST.ai?Promise.race([rs(r.id).quick||Promise.resolve(),wait(4500)]):Promise.race([wikiFor(t),wait(1400)]);
+ await ready;await wait(Math.max(0,1100-(now()-t0)));el.classList.add('out');setTimeout(()=>el.remove(),420)}
+
+/* ---------- Diary: log what you watched and read ---------- */
+const domainOf=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch(e){return ''}};
+function autoTags(r,m){const out=[SHORT[r.topic.cat]||CAT[r.topic.cat],...tagList(r).slice(0,2),(KIND[m.kind]||KIND.read)[1],/youtube/.test(m.url)?'YouTube':/wikipedia/.test(m.url)?'Wikipedia':(m.site||domainOf(m.url)).replace(/^YouTube, /,'')];
+ const ph=PHKEY.indexOf(m.phase);if(ph>=0)out.push(PH_FR[ph][2].toLowerCase());
+ const seen=new Set();return out.filter(x=>x&&!seen.has(x.toLowerCase())&&seen.add(x.toLowerCase())).slice(0,7)}
+function logEntry(r,m,extra){r.diary=r.diary||[];const e=Object.assign({id:'d'+now().toString(36)+Math.floor(rnd()*1e4).toString(36),mid:m.id||'',title:m.title,url:m.url||'',kind:m.kind||'read',site:m.site||domainOf(m.url||''),minutes:m.minutes||0,date:ymd(now()),tags:autoTags(r,m),rating:0,note:'',at:now()},extra||{});
+ r.diary.push(e);persistRec(r);const n=recs().reduce((a,x)=>a+(x.diary||[]).length,0);if(n>=10)unlock('diarist');return e}
+const allDiary=()=>recs().flatMap(r=>(r.diary||[]).map(e=>Object.assign({r},e))).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||b.at-a.at);
+function stars(n,act,id){return `<span class="stars" role="${act?'radiogroup':'img'}" aria-label="${n?n+' out of 5':'Not rated'}">${[1,2,3,4,5].map(i=>act?`<button type="button" class="st ${i<=n?'on':''}" data-act="${act}" data-v="${i}" ${id?`data-id="${esc(id)}"`:''} role="radio" aria-checked="${i===n}" aria-label="${i} star${i>1?'s':''}">★</button>`:`<i class="st ${i<=n?'on':''}">★</i>`).join('')}</span>`}
+function vDiary(){const all=allDiary(),D=UI.diary||(UI.diary={q:'',tag:''});const q=D.q.trim().toLowerCase();
+ const tc={};all.forEach(e=>(e.tags||[]).forEach(t=>tc[t]=(tc[t]||0)+1));const topTags=Object.entries(tc).sort((a,b)=>b[1]-a[1]).slice(0,14);
+ const list=all.filter(e=>(!D.tag||(e.tags||[]).includes(D.tag))&&(!q||[e.title,e.site,e.note,...(e.tags||[]),e.r.topic.title].join(' ').toLowerCase().includes(q)));
+ const by={};list.forEach(e=>{const k=(e.date||'').slice(0,7);(by[k]=by[k]||[]).push(e)});
+ const mins=all.reduce((a,e)=>a+(e.minutes||0),0),thisMo=all.filter(e=>(e.date||'').slice(0,7)===ymd(now()).slice(0,7)).length;
+ return `<div class="wrap pad diary">${libTabs('diary')}<div class="dhead2"><h1>Diary</h1><p class="mute">${all.length?`${all.length} logged, ${thisMo} this month, about ${fmin(mins*MIN)} of watching and reading.`:'Everything you watch, read or listen to while researching, logged with the date and tags filled in for you.'}</p><button class="btn pri" data-act="logother">Log something</button></div>
+ ${all.length?`<div class="ctrls"><input type="search" id="dq" data-f="diary-q" placeholder="Search titles, notes and tags" value="${esc(D.q)}" aria-label="Search the diary"></div><div class="chips">${D.tag?`<button class="chip" data-act="dtag" data-v="" aria-pressed="false">All</button>`:''}${topTags.map(([t,n])=>`<button class="chip" data-act="dtag" data-v="${esc(t)}" aria-pressed="${D.tag===t}">${esc(t)}<em>${n}</em></button>`).join('')}</div>
+ ${Object.keys(by).sort().reverse().map(k=>`<h2 class="dmonth">${new Date(k+'-01T12:00').toLocaleDateString('en-GB',{month:'long',year:'numeric'})}</h2><ul class="dlist">${by[k].map(e=>`<li class="dent"><span class="dday"><b>${+e.date.slice(8,10)}</b><small>${new Date(e.date+'T12:00').toLocaleDateString('en-GB',{weekday:'short'})}</small></span><span class="dkind">${kic(e.kind)}</span>
+  <span class="dbody"><span class="dtitle">${e.url?`<a href="${esc(e.url)}" target="_blank" rel="noopener noreferrer">${esc(e.title)}</a>`:esc(e.title)}</span><span class="dmeta">${esc(e.site||'')}${e.minutes?`, ${e.minutes} min`:''}. From <button class="lnkbtn" data-act="entry" data-id="${esc(e.r.id)}">${esc(e.r.topic.title.slice(0,70))}</button></span>${e.note?`<span class="dnote">${esc(e.note)}</span>`:''}<span class="dtags">${(e.tags||[]).map(t=>`<button class="dtg" data-act="dtag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</span></span>
+  <span class="dside2">${stars(e.rating||0)}<button class="btn sm ghost" data-act="logedit" data-id="${esc(e.r.id)}" data-e="${esc(e.id)}">Edit</button></span></li>`).join('')}</ul>`).join('')||'<p class="empty">Nothing matches.</p>'}`:`<div class="dempty"><p>Press <b>Done</b> on any video or reading in a session and it lands here, dated and tagged. Press <b>Log with notes</b> to rate it and say what stayed with you.</p></div>`}</div>`}
+const libTabs=cur=>`<nav class="libtabs" aria-label="Library"><a href="#library" ${cur==='library'?'aria-current="page"':''}>Topics</a><a href="#diary" ${cur==='diary'?'aria-current="page"':''}>Diary</a></nav>`;
+function logSheetHTML(s){const d=s.data,e=d.e;return `<h2 id="sheet-t">${d.isNew?'Log something':'Log it'}</h2><p class="mute">${esc(d.topicTitle||'')}</p>
+ <form data-form="log" novalidate>${d.free?`<label class="lab" for="lg-url">Link (optional)</label><input id="lg-url" name="url" type="url" inputmode="url" placeholder="https://" value="${esc(e.url||'')}">`:''}
+ <label class="lab" for="lg-title">Title</label><input id="lg-title" name="title" required value="${esc(e.title||'')}" maxlength="200">
+ ${d.free?`<label class="lab" for="lg-topic">Topic</label><select id="lg-topic" name="topic">${recs().filter(taken).sort((a,b)=>lastTouch(b)-lastTouch(a)).map(r=>`<option value="${esc(r.id)}" ${r.id===d.rid?'selected':''}>${esc(r.topic.title.slice(0,80))}</option>`).join('')}</select>`:''}
+ <span class="lab">What was it?</span><div class="seg3" role="radiogroup">${Object.keys(KIND).map(k=>`<button type="button" role="radio" aria-checked="${e.kind===k}" data-act="lgkind" data-v="${k}">${KIND[k][0]}</button>`).join('')}</div>
+ <div class="two"><div><label class="lab" for="lg-date">Date</label><input id="lg-date" name="date" type="date" value="${esc(e.date)}"></div><div><span class="lab">Rating</span>${stars(e.rating||0,'lgrate')}</div></div>
+ <span class="lab">Tags</span><div class="tagedit">${(e.tags||[]).map((t,i)=>`<span class="tg">${esc(t)}<button type="button" data-act="lgtagx" data-i="${i}" aria-label="Remove ${esc(t)}">×</button></span>`).join('')}<input id="lg-tag" data-f="lg-tag" placeholder="Add a tag, press Enter" maxlength="40" autocomplete="off"></div>
+ <label class="lab" for="lg-note">What stayed with you (optional)</label><textarea id="lg-note" name="note" rows="3">${esc(e.note||'')}</textarea>
+ ${s.err?`<p class="err">${esc(s.err)}</p>`:''}<div class="acts">${d.editing?'<button type="button" class="btn ghost" data-act="lgdel">Remove from diary</button>':''}<button class="btn pri wide">${d.editing?'Save changes':'Save to diary'}</button></div></form>`}
+
+/* ---------- After learning: a clear next step ---------- */
+function nextHTML(r){const s=stats(),last=r.topic.cat,deg=(UI.syn.cache?visEdges(UI.syn.cache):[]).filter(e=>eid(e.source)===r.id||eid(e.target)===r.id).length;
+ const rel=(r.topic.related||[]).map(id=>topicById(id)).find(t=>t&&!S.records[t.id]&&inDiscovery(t.id));
+ const ex=explored(),wide=CATS.map(c=>c[0]).filter(k=>unseen().some(t=>t.cat===k)).sort((a,b)=>ex[a]-ex[b])[0];
+ return `<section class="nextup" id="nextup"><div class="nx-h"><span class="nx-mark" aria-hidden="true">${icon('check')}</span><div><h2>Learnt. ${s.week>1?`That’s ${s.week} this week.`:'First of the week.'}</h2><p>${esc(r.topic.title)} joins your map. Where next?</p></div></div>
+ <div class="nxgrid"><button class="nx pri" data-act="nextfire"><b>Fire the next topic</b><span>Anything, any subject</span></button>
+ ${rel?`<button class="nx" data-act="takeid" data-id="${esc(rel.id)}"><b>Follow the thread</b><span>${esc(rel.title.slice(0,70))}</span></button>`:unseen().some(t=>t.cat===last)?`<button class="nx" data-act="deeper" data-cat="${last}"><b>Go deeper</b><span>Another from ${esc(SHORT[last]||CAT[last])}</span></button>`:''}
+ ${wide&&wide!==last?`<button class="nx" data-act="drawcat" data-cat="${wide}"><b>Go wider</b><span>Your least explored: ${esc(SHORT[wide]||CAT[wide])}</span></button>`:''}
+ <button class="nx" data-act="synsel" data-id="${esc(r.id)}"><b>See it in Synapses</b><span>${deg?deg+' connection'+(deg>1?'s':'')+' so far':'Find what it connects to'}</span></button></div></section>`}
 
 /* ---------- Shell: navigation and icons ---------- */
 const ICON={
@@ -811,12 +1089,11 @@ function brainSync(s){const un={},lt={};for(const t of unseen())un[t.cat]=(un[t.
  for(const [k] of CATS)REGION_NAMES[k].extra=`${lt[k]||0} learnt, ${un[k]||0} waiting`;
  if(!BRAIN)return;BRAIN.onPick=cat=>{if(!spinning&&ST.loaded)onDraw(cat)};BRAIN.setState({explored:s.ex,lit})}
 const zoneOf=k=>ZONE[k]||'B';
-const kwChips=t=>{const k=keywords(t,3);return k.length?`<ul class="kw" aria-label="Keywords">${k.map((w,i)=>`<li style="--i:${i}">${esc(w)}</li>`).join('')}</ul>`:''};
 function heroHTML(s){const u=unseen().length,cur=currentRec();
  return `<div class="hero-in">
   <h1 class="hl">Curiosity without a curriculum.</h1>
-  <p class="hero-sub">One topic, thirty minutes of your own research, then ten minutes to make it stick.</p>
-  <div class="dock"><button class="fire" data-act="draw" aria-keyshortcuts="F" ${!ST.loaded||spinning?'disabled':''}><span class="fire-core" aria-hidden="true"></span><span>${spinning?'Firing…':'Fire a topic'}</span></button><a class="btn dk" href="#dashboard">Go to dashboard</a></div>
+  <p class="hero-sub">${esc(heroLine())}</p>${modeChips()}
+  <div class="dock"><button class="fire" data-act="drawmode" aria-keyshortcuts="F" ${!ST.loaded||spinning?'disabled':''}><span class="fire-core" aria-hidden="true"></span><span>${spinning?'Firing…':'Fire a topic'}</span></button><a class="btn dk" href="#dashboard">Go to dashboard</a></div>
   ${cur?`<button class="resume" data-act="cont" data-id="${esc(cur.id)}"><span class="zd zd-${zoneOf(cur.topic.cat)}"></span><span>Continue <b>${esc(cur.topic.title)}</b>${elapsed(cur)?`, ${fmin(elapsed(cur))} in`:''}</span></button>`:''}
   <p class="hero-note">${!ST.loaded?'Opening your archive…':`${u} topics waiting across ${CATS.length} subjects. Tap a region of the brain to draw from it.`}</p>
   ${ACC.on&&!ST.ai&&aiTipsOn()?`<p class="hero-acct hero-ai">${icon('spark')}<span>Briefs are starter versions for now. <button class="lnkbtn" data-act="aiopen" data-ctx="home">Add free AI</button> for full ones.</span></p>`:''}
@@ -827,11 +1104,11 @@ function revealHTML(r){const t=r.topic;
   <button class="x" data-act="dismiss" aria-label="Close">${icon('close')}</button>
   <div class="reveal-art">${motif(t,{size:'card'})}</div>
   <div class="reveal-body"><p class="meta"><span class="subj"><i class="zd zd-${zoneOf(t.cat)}"></i>${esc(CAT[t.cat])}</span><span>${esc(DIFF[t.diff])}</span>${t.src==='ai'?'<span>Suggested by your AI</span>':t.src==='batch'?'<span>This week’s research</span>':''}</p>
-  <h2>${esc(t.title)}</h2><p class="hook">${esc(t.hook)}</p>${kwChips(t)}
+  <h2>${esc(t.title)}</h2><p class="hook">${esc(t.hook)}</p>${tagChips(r)}
   <div class="acts"><button class="btn pri" data-act="take" data-id="${esc(t.id)}">Take this one</button><button class="btn" data-act="pass" data-id="${esc(t.id)}">Show another</button></div>
-  <p class="fine">A topic you pass on leaves discovery but stays in your library.</p></div></article>`}
+  <p class="fine">${(S.meta.passStreak||0)>=3?`Pass number ${S.meta.passStreak}. Interest can\u2019t be forced, only found. Keep going.`:'A topic you pass on leaves discovery but stays in your library.'}</p></div></article>`}
 function emptyHTML(){return `<div class="hero-in"><h1 class="hl">You’ve seen every topic here.</h1><p class="hero-sub">${refilling?`${esc(aiName())} is writing a fresh batch. Try again in a moment.`:ST.ai?`Ask ${esc(aiName())} for twenty new ones, checked against everything you’ve seen.`:'New topics arrive every Sunday. Connect an AI in Settings to get more right now.'}</p><div class="dock">${ST.ai?`<button class="fire" data-act="gen" ${refilling?'disabled':''}><span class="fire-core"></span><span>${refilling?'Writing…':'Get 20 new topics'}</span></button>`:`<button class="fire" data-act="aiopen" data-ctx="topics"><span class="fire-core"></span><span>Get new topics with free AI</span></button>`}<a class="btn dk" href="#library">Open my library</a></div></div>`}
-function renderHome(){const s=stats();
+function renderHome(){const s=stats();const hr=new Date().getHours();document.body.classList.toggle('night',hr<5||hr>=23);
  const wall=$('#wall');if(wall&&!BRAIN)wall.innerHTML=CATS.map(([k,n])=>`<li data-cat="${k}" class="${s.ex[k]?'ex':''}"><button data-act="drawcat" data-cat="${k}">${esc(n)}</button></li>`).join('');
  brainSync(s);
  const sr=UI.shownId&&S.records[UI.shownId],hero=$('#hero');
@@ -845,12 +1122,17 @@ async function onDraw(only){if(!ST.loaded||ST.loadFailed||spinning)return;
  const t=pick(only);
  if(!t){UI.empty=true;renderHome();if(ST.ai&&!refilling)refill(20);return}
  const r=present(t);spinning=true;renderHome();
- await spin(t.cat);spinning=false;UI.shownId=r.id;renderHome();
+ await spin(t.cat);spinning=false;UI.shownId=r.id;renderHome();prepTopic(r,false);
  if(unseen().length<S.settings.lowWater&&ST.ai&&!refilling)refill(20)}
 function spin(target){if(BRAIN)return BRAIN.fire(target);return new Promise(res=>{const keys=CATS.map(c=>c[0]);if(RMQ.matches){markWall(target);return res()}
  let n=0;const steps=15;const tick=()=>{n++;markWall(n>=steps?target:keys[Math.floor(rnd()*keys.length)]);if(n>=steps)return setTimeout(res,320);setTimeout(tick,32+n*n*.6)};tick()})}
 const markWall=k=>$$('#wall li').forEach(li=>li.classList.toggle('hit',li.dataset.cat===k));
 
+function modeChips(){if(!recs().some(taken))return '';const last=(S.meta.lastCats||[])[0],ex=explored(),wide=CATS.map(c=>c[0]).filter(k=>unseen().some(t=>t.cat===k)).sort((a,b)=>ex[a]-ex[b])[0];const m=UI.mode||'any';
+ const opt=(k,l,sub)=>`<button type="button" role="radio" aria-checked="${m===k}" data-act="hmode" data-v="${k}"><b>${l}</b>${sub?`<span>${esc(sub)}</span>`:''}</button>`;
+ return `<div class="modes" role="radiogroup" aria-label="What to fire">${last&&unseen().some(t=>t.cat===last)?opt('deep','Deeper',SHORT[last]):''}${opt('any','Surprise me','')}${wide?opt('wide','Wider',SHORT[wide]):''}</div>`}
+function drawMode(){const m=UI.mode||'any';if(m==='deep'){const c=(S.meta.lastCats||[])[0];return onDraw(unseen().some(t=>t.cat===c)?c:undefined)}
+ if(m==='wide'){const ex=explored(),w=CATS.map(c=>c[0]).filter(k=>unseen().some(t=>t.cat===k)).sort((a,b)=>ex[a]-ex[b])[0];return onDraw(w)}return onDraw()}
 /* ---------- Dashboard ---------- */
 function greeting(){const h=new Date().getHours();return h<5?'Up late':h<12?'Good morning':h<17?'Good afternoon':'Good evening'}
 function vDashboard(){const s=stats(),cur=currentRec(),due=dueList(),recent=recs().sort((a,b)=>lastTouch(b)-lastTouch(a)).slice(0,6);
@@ -877,22 +1159,6 @@ function vDashboard(){const s=stats(),cur=currentRec(),due=dueList(),recent=recs
     <p class="mute small">${s.cats} of ${CATS.length} subjects touched. <a href="#insights">Open insights</a></p></aside></div>
   <div class="dcols"><section><h2>Recent topics</h2>${recent.length?`<ul class="list">${recent.map(rowHTML).join('')}</ul>`:`<p class="empty">Your first topic will appear here.</p>`}</section>
    <section><h2>Next moves</h2>${moves.length?`<ul class="moves">${moves.join('')}</ul>`:`<p class="empty">You’re all caught up.</p>`}</section></div></div>`}
-
-/* ---------- Session ---------- */
-function vSession(){const r=S.records[S.activeId];
- if(!r||!taken(r))return `<div class="wrap pad blank"><h1>No topic in progress</h1><p class="mute">Fire one from the home screen, or reopen one from your library.</p><div class="acts"><button class="btn pri" data-act="draw">Fire a topic</button><a class="btn" href="#library">Open my library</a></div></div>`;
- const t=r.topic,running=!!r.timer.run;
- return `<div class="sess z${zoneOf(t.cat)}"><header class="sesshero"><div class="sh-art">${motif(t,{size:'hero'})}</div><div class="wrap sh-in">
-  <p class="meta">${catTag(t.cat)}${tag(DIFF[t.diff])}${stTag(status(r))}${r.revisits.length?tag('Revisit'):''}</p>
-  <h1>${esc(t.title)}</h1>${kwChips(t)}<p class="lede">${esc((r.pack&&r.pack.why)||t.hook)}</p></div></header>
- <div class="wrap">
- <div class="clock" id="clock"><div><div class="dig" id="dig">${clockText(r)}</div><div class="digsub" id="digsub"></div></div>
-  <div class="ctl">${running?`<button class="btn" data-act="pause">Pause</button>`:`<button class="btn go" data-act="start">${elapsed(r)?'Resume':'Start the 30 minutes'}</button>`}<button class="btn" data-act="reset" data-confirm="Reset to 0:00?">Reset</button></div>
-  <div class="track">${PHASES.map(ph=>`<div class="seg" style="flex:${ph[1]-ph[0]}"><div class="bar"><i></i></div><b>${ph[0]}–${ph[1]} ${ph[2]}</b><span>${ph[3]}</span></div>`).join('')}</div></div>
- <div class="cols"><div class="brief">${genBusy.has(r.id)&&(!r.pack||r.pack.offline)?`<p class="loading">${r.topic.batchId?'Opening this week’s brief…':esc(aiName())+' is writing your research brief…'}</p>`:r.pack?briefHTML(r):`<p class="loading">Preparing your brief…</p>`}</div>
- <aside class="side" id="notes-panel"><label class="lab" for="notes">Research notes</label><textarea id="notes" data-f="notes" rows="13" placeholder="Claims, names, dates, and where you found them.">${esc(r.notes)}</textarea><p class="mute small" id="notesState">${r.notes?'Saved.':'Notes save as you type.'}</p>
- <button class="btn hot wide" data-act="reflectgo">Done researching: reflect</button><button class="btn wide" data-act="reflect" data-id="${esc(r.id)}">Record what I learnt</button><button class="btn ghost wide" data-act="skiptopic" data-confirm="Retire this topic for good?">Skip this topic</button></aside></div></div>
- <div class="sbar" role="region" aria-label="Session controls"><span class="sdig" id="sdig">${clockText(r)}</span>${running?`<button class="btn sm" data-act="pause">Pause</button>`:`<button class="btn sm go" data-act="start">${elapsed(r)?'Resume':'Start'}</button>`}<a class="btn sm" href="#notes-panel" data-act="jumpnotes">Notes</a><button class="btn sm hot" data-act="reflectgo">Reflect</button></div></div>`}
 
 /* ---------- AI connect (Settings and onboarding) ---------- */
 function aiTiles(){const d=UI.aiDraft;return `<div class="aipick" role="radiogroup" aria-label="AI provider">${ORDER.map(k=>{const p=PROVIDERS[k];return `<button type="button" role="radio" class="aitile ${d.p===k?'on':''}" aria-checked="${d.p===k}" data-act="aip" data-v="${k}"><b>${esc(p.name)}</b><span>${esc(p.by)}</span>${k==='gemini'?'<em>Free tier</em>':''}</button>`}).join('')}</div>`}
@@ -945,11 +1211,17 @@ function vSettings(sub){const n=recs().length,u=unseen().length;
   <p class="mute small">Nobody else can read your notes, name, email or AI key, including whoever runs OMNIVORE. That also means nobody can reset your passphrase: keep your recovery code safe.</p>`
  :ST.storage?`<p>You’re using OMNIVORE without an account, so everything is saved in this browser only${S.secrets&&Object.keys(S.secrets).length?', including your AI key':''}.</p><div class="acts"><button class="btn pri" data-act="signup">Create an account</button><button class="btn" data-act="signin">Sign in</button></div><p class="mute small">An account encrypts your data on your device before it’s uploaded, and keeps it in step on your phone and laptop.</p>`
  :`<p>Accounts aren’t switched on for this site yet, so everything is saved in this browser only. Export a backup now and then.</p>`;
- return `<div class="wrap pad settings"><h1>Settings</h1>${ST.err?`<p class="note">${esc(ST.err)}</p>`:''}
- <nav class="subnav" aria-label="Settings sections"><a href="#settings/account">Account</a><a href="#settings/ai">AI</a><a href="#settings/prefs">Preferences</a><a href="#settings/data">Your data</a></nav>
- <section class="sset" id="s-account"><h2>Account</h2>${acct}</section>
- <section class="sset" id="s-ai"><h2>AI</h2>${aiPanelHTML('settings')}</section>
- <section class="sset" id="s-prefs"><h2>Preferences</h2>
+ const tab=['account','ai','prefs','data'].includes(sub)?sub:'account',st=stats(),nm=(S.profile.name||'').trim(),ini=nm?nm.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase():'?',tr=Object.keys(S.meta.traits||{}).length,dl=allDiary().length;
+ const days=Math.max(1,Math.round((now()-(S.meta.created||now()))/DAY));
+ const NAV=[['account','Account',ACC.on?(ACC.signedOut?'Signed out':'Synced and encrypted'):'This browser only'],['ai','AI',ST.ai?aiName():'Not connected'],['prefs','Preferences',TLAB[S.settings.theme||'system']],['data','Your data','Backup, restore, erase']];
+ const show=k=>k===tab?'':' hidden';
+ return `<div class="wrap pad settings"><header class="pcard"><span class="pav" aria-hidden="true">${esc(ini)}</span><div class="pid"><h1>${esc(nm||'Your settings')}</h1><p class="mute">${ACC.on?esc(S.profile.email||''):'Guest, saved in this browser'}. With OMNIVORE ${days<2?'since today':days<60?`for ${days} days`:`since ${new Date(S.meta.created).toLocaleDateString('en-GB',{month:'long',year:'numeric'})}`}.</p></div>
+  <dl class="pstats"><div><dt>Learnt</dt><dd>${st.learnt}</dd></div><div><dt>Subjects</dt><dd>${st.cats}</dd></div><div><dt>Logged</dt><dd>${dl}</dd></div><div><dt>Traits</dt><dd><a href="#insights/traits">${tr}</a></dd></div></dl></header>
+ ${ST.err?`<p class="note">${esc(ST.err)}</p>`:''}
+ <div class="setgrid"><nav class="setnav" aria-label="Settings sections">${NAV.map(([k,l,d])=>`<a href="#settings/${k}" ${k===tab?'aria-current="page"':''}><b>${l}</b><span>${esc(d)}</span></a>`).join('')}</nav><div class="setbody">
+ <section class="sset"${show('account')} id="s-account"><h2>Account</h2>${acct}</section>
+ <section class="sset"${show('ai')} id="s-ai"><h2>AI</h2>${aiPanelHTML('settings')}</section>
+ <section class="sset"${show('prefs')} id="s-prefs"><h2>Preferences</h2>
   <span class="lab">Appearance</span><div class="seg3" role="radiogroup" aria-label="Appearance">${THEMES.map(t=>`<button type="button" role="radio" aria-checked="${(S.settings.theme||'system')===t}" data-act="theme" data-v="${t}">${TLAB[t]}</button>`).join('')}</div>
   <label class="ck"><input type="checkbox" data-f="set-rev" ${S.settings.revisions?'checked':''}><span>Gentle revisit prompts 2, 7 and 30 days after I learn a topic</span></label>
   <label class="ck"><input type="checkbox" data-f="set-aitips" ${aiTipsOn()?'checked':''}><span>Show tips about what AI adds</span></label>
@@ -958,13 +1230,13 @@ function vSettings(sub){const n=recs().length,u=unseen().length;
   <textarea rows="3" data-f="set-lens" aria-label="Perspective note">${esc(S.settings.lens)}</textarea>
   <label class="lab" for="set-low">Ask the AI for more topics when fewer than this many are waiting</label><input id="set-low" type="number" min="5" max="150" data-f="set-low" value="${S.settings.lowWater}" class="num">
   <p class="mute small">${n} topics in your history, ${u} waiting in discovery, ${CATALOG.approved.length} from ${Object.keys(CATALOG.batches).length} weekly deliveries.</p>${ST.ai?`<button class="btn sm" data-act="gen" ${refilling?'disabled':''}>${refilling?'Writing new topics…':'Get 20 new topics now'}</button>`:''}</section>
- <section class="sset" id="s-data"><h2>Your data</h2>
+ <section class="sset"${show('data')} id="s-data"><h2>Your data</h2>
   <p>Download everything as a file you can open or import later. The file isn’t encrypted and leaves out your AI key.</p><div class="acts"><button class="btn" data-act="export">Download a backup</button></div>
   <label class="lab" for="imp-file">Restore from a backup</label><input id="imp-file" type="file" accept=".json,application/json"><textarea id="imp-text" rows="3" placeholder="Or paste backup JSON here"></textarea><div class="acts"><button class="btn" data-act="import" data-confirm="Replace everything with this backup?">Restore and replace</button></div>
   <h3>Erase or delete</h3>
   <p class="mute">Erasing clears your topics, notes and cards but keeps ${ACC.on?'your account':'this browser’s settings'}. ${ACC.on?'Deleting the account removes every byte stored for it on the server.':''}</p>
   <label class="lab" for="erase-text">Type ERASE to confirm erasing</label><input id="erase-text" autocomplete="off"><div class="acts"><button class="btn" data-act="erase">Erase my topics and notes</button>${ACC.on?'<button class="btn danger" data-act="delacct">Delete my account</button>':''}</div>
-  <p class="mute small"><a href="/privacy">Privacy notice</a> and <a href="/terms">terms</a>. No ads, no trackers, no analytics.</p></section></div>`}
+  <p class="mute small"><a href="/privacy">Privacy notice</a> and <a href="/terms">terms</a>. No ads, no trackers, no analytics.</p></section></div></div></div>`}
 
 /* ---------- Sheets: sign up, sign in, recovery, AI onboarding ---------- */
 function openSheet(kind,data){UI.sheet={kind,data:data||{},busy:false,err:''};renderSheet();const sh=$('#sheet');sh.hidden=false;document.body.classList.add('locked');
@@ -1008,6 +1280,7 @@ function renderSheet(){const s=UI.sheet;if(!s)return;const b=$('#sheetbox');cons
  else if(s.kind==='ai'){
   h=`<div class="sheet-top"><h2 id="sheet-t">${ST.ai?'AI is connected':'Add free AI to OMNIVORE'}</h2></div>${aiPanelHTML('sheet')}
   <div class="sheet-foot"><button class="btn wide ${ST.ai?'pri':'ghost-strong'}" data-act="ainotnow">${ST.ai?'Done':'Not now, keep using it without AI'}</button></div>`}
+ else if(s.kind==='log'){h=logSheetHTML(s)}
  else if(s.kind==='change'){
   h=`<h2 id="sheet-t">Change email or passphrase</h2><p class="mute">Your data is re-locked with the new details on this device. Other devices will be signed out.</p>
   <form data-form="change" novalidate><label class="lab" for="ch-email">Email</label><input id="ch-email" name="email" type="email" autocomplete="username" required value="${esc(S.profile.email)}">
@@ -1017,6 +1290,9 @@ function renderSheet(){const s=UI.sheet;if(!s)return;const b=$('#sheetbox');cons
   h=`<h2 id="sheet-t">Delete your account</h2><p>This permanently removes your account and every byte stored for it on the server: topics, notes, cards and your AI key. It can’t be undone. Download a backup first if you might want your notes.</p>
   <form data-form="delete" novalidate>${pw('de-pass','current-password','Your passphrase')}${err}<div class="acts"><button class="btn danger wide" ${busy?'disabled':''}>${busy?'Deleting…':'Delete my account for good'}</button></div></form>`}
  b.innerHTML=`<button class="x" data-act="closesheet" aria-label="Close">${icon('close')}</button>${h}`}
+function syncLogForm(){const s=UI.sheet;if(!s||s.kind!=='log')return;const e=s.data.e,v=id=>{const el=document.getElementById(id);return el?el.value:undefined};
+ for(const [id,k] of [['lg-title','title'],['lg-url','url'],['lg-date','date'],['lg-note','note']]){const x=v(id);if(x!==undefined)e[k]=x}const tp=v('lg-topic');if(tp)s.data.rid=tp;
+ const nt=(v('lg-tag')||'').trim();if(nt&&!e.tags.some(t=>t.toLowerCase()===nt.toLowerCase()))e.tags.push(nt.slice(0,40))}
 async function sheetSubmit(form){const s=UI.sheet;if(!s||s.busy)return;const fd=Object.fromEntries(new FormData(form).entries());
  const req=[...form.querySelectorAll('[required]')].find(el=>el.type==='checkbox'?!el.checked:!String(el.value).trim());
  if(req){s.err=req.type==='checkbox'?'Tick the boxes to continue.':'Fill in every field.';renderSheet();return}
@@ -1035,6 +1311,9 @@ async function sheetSubmit(form){const s=UI.sheet;if(!s||s.busy)return;const fd=
    closeSheet();toast('New passphrase saved. You’re signed in.');render()}
   else if(form.dataset.form==='change'){if(fd['ch-new']!==fd['ch-old']){const st=C.strength(fd['ch-new'],em,S.profile.name);if(!st.ok)return bad(st.label)}
    const res=await doChange(S.profile.email,fd['ch-old'],em,fd['ch-new']);if(!res.ok)return bad(res.message);closeSheet();toast('Saved. Other devices were signed out.');render()}
+  else if(form.dataset.form==='log'){s.busy=false;syncLogForm();const d=s.data,e=d.e;const rr=S.records[d.free?(fd.topic||d.rid):d.rid];if(!rr)return bad('Pick a topic.');if(!e.title.trim())return bad('Give it a title.');if(e.url&&!/^https:\/\//.test(e.url))return bad('Links need to start with https://');
+   if(d.editing){const i=(rr.diary||[]).findIndex(x=>x.id===e.id);if(i>=0)rr.diary[i]=Object.assign(rr.diary[i],e);persistRec(rr)}else logEntry(rr,{id:e.mid||'',title:e.title.trim(),url:e.url,kind:e.kind,site:e.site||domainOf(e.url),minutes:e.minutes||0},{date:e.date,tags:e.tags,rating:e.rating,note:e.note});
+   UI.sheet=null;closeSheet();render();toast(d.editing?'Diary entry saved.':'Logged in your diary.')}
   else if(form.dataset.form==='delete'){const res=await doDelete(fd['de-pass']);if(!res.ok)return bad(res.message);closeSheet();toast('Your account and its data were deleted.')}
  }catch(e){bad('Something went wrong: '+((e&&e.message)||'unknown error')+'. Try again.')}}
 
@@ -1045,7 +1324,7 @@ async function aiCheck(){const d=UI.aiDraft,key=cleanKey(d.key);d.key=key;
  try{const list=await listModels(d.p,key);if(!list.length)throw new AIError('model','This key works but has no text models available.');d.models=list;d.model=list[0].id}
  catch(e){d.err=aiMsg(e)+(e&&e.code==='network'?' Some networks block AI services.':'')}
  finally{d.busy=false;rerender()}}
-async function aiSave(){const d=UI.aiDraft;if(!d.models||!d.model)return;S.secrets=Object.assign({},S.secrets,{[d.p]:cleanKey(d.key)});S.settings.ai={provider:d.p,model:d.model};syncAI();persist();
+async function aiSave(){const d=UI.aiDraft;if(!d.models||!d.model)return;S.secrets=Object.assign({},S.secrets,{[d.p]:cleanKey(d.key)});S.settings.ai={provider:d.p,model:d.model,fast:pickFast(d.p,d.models)};syncAI();persist();
  UI.aiDraft={p:d.p,key:'',models:null,model:'',busy:false,err:''};
  const cur=S.records[S.activeId];const up=cur&&taken(cur)&&!cur.learntAt&&cur.pack&&cur.pack.offline&&!cur.topic.batchId;
  if(UI.sheet&&UI.sheet.kind==='ai'){UI.sheet=null;$('#sheet').hidden=true;document.body.classList.remove('locked')}
@@ -1055,8 +1334,8 @@ async function aiTestNow(){try{toast('Asking '+aiName()+'…');const v=await ask
 const rerender=()=>{if(UI.sheet)renderSheet();if(route()==='settings')render()};
 
 /* ---------- Routing and rendering ---------- */
-const VIEWS={dashboard:vDashboard,synapses:vSynapses,reflect:vReflect,session:vSession,wrap:vWrap,library:vLibrary,entry:vEntry,insights:vInsights,settings:vSettings};
-const NAVOF={home:'home',dashboard:'dashboard',synapses:'synapses',reflect:'session',session:'session',wrap:'session',library:'library',entry:'library',insights:'insights',settings:'settings'};
+const VIEWS={diary:vDiary,dashboard:vDashboard,synapses:vSynapses,reflect:vReflect,session:vSession,wrap:vWrap,library:vLibrary,entry:vEntry,insights:vInsights,settings:vSettings};
+const NAVOF={diary:'library',home:'home',dashboard:'dashboard',synapses:'synapses',reflect:'session',session:'session',wrap:'session',library:'library',entry:'library',insights:'insights',settings:'settings'};
 const route=()=>{const h=location.hash.slice(1).split('/')[0];return VIEWS[h]||h==='home'?h:'home'};
 const subroute=()=>location.hash.slice(1).split('/')[1]||'';
 let lastRoute=null;
@@ -1069,8 +1348,7 @@ function render(){const r=route(),a=document.activeElement;let keep=null;
  banner();setStore();applyTheme();renderAvatar();
  if(keep){const el=document.getElementById(keep.id);if(el){if(el!==document.activeElement)el.focus({preventScroll:true});try{if(keep.s!=null)el.setSelectionRange(keep.s,keep.e)}catch(e){}}}
  updateClock();
- if(r!==lastRoute){const prev=lastRoute;lastRoute=r;if(prev&&r!=='home'&&!RMQ.matches)$('#v-main').animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});
-  const sub=subroute();if(r==='settings'&&sub)setTimeout(()=>{const t=document.getElementById('s-'+sub);t&&t.scrollIntoView({behavior:RMQ.matches?'auto':'smooth',block:'start'})},30)}}
+ if(r!==lastRoute){const prev=lastRoute;lastRoute=r;if(prev&&r!=='home'&&!RMQ.matches)$('#v-main').animate([{opacity:0},{opacity:1}],{duration:220,easing:'ease-out'});}}
 function rise(els){if(RMQ.matches)return;[...els].forEach((el,i)=>el.animate&&el.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:280,delay:i*25,easing:'ease-out',fill:'backwards'}))}
 const THEMES=['system','light','dark'],TLAB={system:'Match device',light:'Light',dark:'Dark'};
 function applyTheme(){const t=S.settings.theme||'system',r=document.documentElement;if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;try{localStorage.setItem('omni-theme',t)}catch(e){}}
@@ -1080,8 +1358,10 @@ function banner(){const b=$('#banner');let msg='',act='';
  b.hidden=!msg;b.innerHTML=msg?`<div class="wrap bannerin"><span>${esc(msg)}</span>${act}</div>`:''}
 function updateClock(){if(route()!=='session')return;const r=S.records[S.activeId];const dig=$('#dig');if(!r||!dig)return;
  const txt=clockText(r);dig.textContent=txt;const sd=$('#sdig');if(sd)sd.textContent=txt;const m=elapsed(r)/MIN;
- $$('.seg').forEach((seg,i)=>{const [a,b]=PHASES[i];seg.querySelector('i').style.width=Math.max(0,Math.min(1,(m-a)/(b-a)))*100+'%';seg.classList.toggle('now',m>=a&&m<b)});
- const sub=$('#digsub');if(sub)sub.textContent=m>=30?`${Math.floor(m-30)} min past 30. Wrap up when you’re ready.`:r.timer.run?`${PHASES.find(p=>m>=p[0]&&m<p[1])[3]}.`:elapsed(r)?'Paused.':'Thirty minutes, four phases.'}
+ const P=phasesFor(r),M=planMin(r);
+ $$('.seg').forEach((seg,i)=>{const [a,b]=P[i];seg.querySelector('i').style.width=Math.max(0,Math.min(1,(m-a)/(b-a)))*100+'%';seg.classList.toggle('now',m>=a&&m<b)});
+ const sub=$('#digsub');if(sub)sub.textContent=m>=M?overLine(m,M):r.timer.run?`${P.find(p=>m>=p[0]&&m<p[1])[3]}.`:elapsed(r)?'Paused.':`${M} minutes, four phases. Change the plan above if you need longer.`;
+ if(m>=2*M&&r.timer.run)unlock('hyper');}
 let toastT;function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,4600)}
 /* ---------- Events ---------- */
 document.addEventListener('submit',e=>e.preventDefault());
@@ -1092,10 +1372,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'draw':onDraw();break;
  case 'theme':{S.settings.theme=b.dataset.v||THEMES[(THEMES.indexOf(S.settings.theme||'system')+1)%3];applyTheme();persist('core');render();break}
  case 'drawcat':{const c=b.dataset.cat;if(route()!=='home')location.hash='home';setTimeout(()=>onDraw(c),route()==='home'?0:120);scrollTo(0,0);break}
- case 'take':if(r){r.state='accepted';r.acceptedAt=now();S.activeId=r.id;UI.shownId=null;persistRec(r);persist('core');location.hash='session';genPack(r)}break;
- case 'pass':if(r){r.state='skipped';r.skippedAt=now();persistRec(r);onDraw()}break;
+ case 'take':if(r){r.state='accepted';r.acceptedAt=now();S.activeId=r.id;UI.shownId=null;UI.sview='sources';traitsOnTake(r);persistRec(r);persist('core');genPack(r);ignite(r);location.hash='session'}break;
+ case 'pass':if(r){r.state='skipped';r.skippedAt=now();S.meta.passStreak=(S.meta.passStreak||0)+1;const k=RS[r.id];if(k&&k.ctl)k.ctl.abort();persistRec(r);drawMode()}break;
  case 'cont':if(r){S.activeId=r.id;persist('core');const s2=status(r);location.hash=(s2==='awaiting'||s2==='reflected')?'reflect':'session';if(!r.pack)genPack(r)}break;
- case 'reflectgo':if(r){if(!r.researchedAt)r.researchedAt=now();if(r.timer.run){r.timer.acc=elapsed(r);r.timer.run=null}persistRec(r);location.hash='reflect'}break;
+ case 'reflectgo':if(r){if(!r.researchedAt)r.researchedAt=now();if(r.timer.run){r.timer.acc=elapsed(r);r.timer.run=null}persistRec(r);location.hash='reflect';if(ST.ai&&!r.quiz)makeQuiz(r)}break;
  case 'reflected':if(r){r.reflectedAt=r.reflectedAt?null:now();persistRec(r);render()}break;
  case 'mkquiz':if(r)makeQuiz(r);break;
  case 'gsel':selectNode(id);if(UI.syn.view==='list'&&id){UI.syn.view='map';render()}break;
@@ -1104,12 +1384,12 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'gfind':if(r)discoverFor(r);break;
  case 'gall':discoverAll();break;
  case 'gtrace':{const a=$('#gp-a').value,c=$('#gp-b').value;UI.syn.path=a===c?null:{a,b:c,hops:trace(a,c)};selectNode(null);break}
- case 'glink':if(r){const to=$('#g-lk-to').value,note=$('#g-lk-note').value.trim();if(!note){toast('Write a line on how they connect.');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});persistRec(r);toast('Connection saved.');render()}break;
+ case 'glink':if(r){const to=$('#g-lk-to').value,note=$('#g-lk-note').value.trim();if(!note){toast('Write a line on how they connect.');if(recs().reduce((a,x)=>a+(x.links||[]).length,0)>=5)unlock('connector');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});persistRec(r);toast('Connection saved.');render()}break;
  case 'qpick':if(r&&r.quiz){const q=r.quiz.qs[+b.dataset.q];if(q&&q.pick==null){q.pick=+b.dataset.o;if(r.quiz.qs.every(x=>x.pick!=null)){r.quiz.score=r.quiz.qs.filter(x=>x.pick===x.answer).length;r.quiz.doneAt=now();if(!r.reflectedAt)r.reflectedAt=now();autoSyn(r)}persistRec(r);render()}}break;
  case 'chal':if(r)judgeChallenge(r,challengeFor(r));break;
- case 'savelink':if(r){const to=$('#lk-to').value,note=$('#lk-note').value.trim();if(!note){toast('Write a line on how they connect.');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});persistRec(r);toast('Connection saved.');render()}break;
+ case 'savelink':if(r){const to=$('#lk-to').value,note=$('#lk-note').value.trim();if(!note){toast('Write a line on how they connect.');if(recs().reduce((a,x)=>a+(x.links||[]).length,0)>=5)unlock('connector');break}const tt=topicById(to);r.links.push({to,title:tt?tt.title:'',note:note.slice(0,600),at:now()});persistRec(r);toast('Connection saved.');render()}break;
  case 'dellink':if(r){r.links.splice(+b.dataset.i,1);persistRec(r);render()}break;
- case 'takeid':{const t=topicById(id);if(t&&!S.records[id]){const nr2=present(t);nr2.state='accepted';nr2.acceptedAt=now();S.activeId=nr2.id;persistRec(nr2);persist('core');location.hash='session';render();scrollTo(0,0);genPack(nr2)}break}
+ case 'takeid':{const t=topicById(id);if(t&&!S.records[id]){const nr2=present(t);nr2.state='accepted';nr2.acceptedAt=now();S.activeId=nr2.id;UI.sview='sources';traitsOnTake(nr2);persistRec(nr2);persist('core');genPack(nr2);ignite(nr2);location.hash='session';render();scrollTo(0,0)}break}
  case 'reflect':if(r){closeDlg();S.activeId=r.id;if(!r.studied)r.studied=ymd(now());persist('core');location.hash='wrap';render()}break;
  case 'takerec':if(r){r.state='accepted';r.acceptedAt=r.acceptedAt||now();S.activeId=r.id;persistRec(r);persist('core');location.hash='session';if(!r.pack)genPack(r)}break;
  case 'revisit':if(r){r.revisits.push(now());r.state='accepted';S.activeId=r.id;persistRec(r);persist('core');location.hash='session';if(!r.pack)genPack(r)}break;
@@ -1122,7 +1402,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'close':closeDlg();break;
  case 'conf':if(r){const n=+b.dataset.n;r.confidence=r.confidence===n?0:n;persistRec(r);render()}break;
  case 'discussed':if(r){r.discussedAt=r.discussedAt?null:now();persistRec(r);render()}break;
- case 'learnt':if(r){if(r.learntAt){r.learntAt=null}else{r.learntAt=now();r.studied=r.studied||ymd(now());if(r.timer.run){r.timer.acc=elapsed(r);r.timer.run=null}if(!r.card&&hasMaterial(r))setTimeout(()=>buildCard(r),0);autoSyn(r);toast('Marked as learnt.')}persistRec(r);render()}break;
+ case 'learnt':if(r){if(r.learntAt){r.learntAt=null;persistRec(r);render()}else{r.learntAt=now();r.studied=r.studied||ymd(now());if(r.timer.run){r.timer.acc=elapsed(r);r.timer.run=null}if(!r.card&&hasMaterial(r))setTimeout(()=>buildCard(r),0);autoSyn(r);if(r.topic.diff===3)unlock('deepend');persistRec(r);render();setTimeout(()=>{const n=$('#nextup');if(n){n.scrollIntoView({behavior:RMQ.matches?'auto':'smooth',block:'start'});const f=n.querySelector('.nx.pri');f&&f.focus({preventScroll:true})}},60)}}break;
  case 'card':if(r)buildCard(r);break;
  case 'feedback':if(r)getFeedback(r);break;
  case 'libst':UI.lib.st=b.dataset.v;render();break;
@@ -1133,6 +1413,30 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'copyjson':{const json=JSON.stringify(exportObj());copyText(json,null).then(ok=>{if(!ok){UI.exportText=json;render()}});break}
  case 'import':{const t=$('#imp-text').value.trim();if(!t){toast('Choose a file or paste backup JSON first.');break}doImport(t);break}
  case 'erase':if($('#erase-text').value.trim()==='ERASE')eraseAll();else toast('Type ERASE in the box to confirm.');break;
+ case 'drawmode':drawMode();break;
+ case 'hmode':UI.mode=b.dataset.v;renderHome();break;
+ case 'plan':if(r){r.plan={minutes:+b.dataset.v,user:true};persistRec(r);render()}break;
+ case 'sview':UI.sview=b.dataset.v;render();break;
+ case 'landedok':UI.landed=null;UI.fresh=null;render();break;
+ case 'deepgo':if(r&&ST.ai){r.research=null;UI.landed=null;runDeep(r,true);render()}else openSheet('ai',{ctx:'brief'});break;
+ case 'matopen':if(r){r.opened=(r.opened||0)+1;if(r.opened>=6)unlock('tabs');persistRec(r)}break;
+ case 'matdone':{const m=r&&(r.materials||[]).find(x=>x.id===b.dataset.mid);if(!m)break;const ex=(r.diary||[]).find(d=>d.mid===m.id);
+  if(ex){r.diary=r.diary.filter(d=>d!==ex);persistRec(r);toast('Removed from your diary.')}else{logEntry(r,m);toast(`Logged in your diary: ${m.title.slice(0,50)}. Tap “Log with notes” to rate it.`)}render();break}
+ case 'matlog':{const m=r&&(r.materials||[]).find(x=>x.id===b.dataset.mid);if(!m)break;const ex=(r.diary||[]).find(d=>d.mid===m.id);
+  openSheet('log',{rid:r.id,topicTitle:r.topic.title,editing:!!ex,e:ex?clone(ex):{mid:m.id,title:m.title,url:m.url,kind:m.kind,site:m.site,minutes:m.minutes,date:ymd(now()),tags:autoTags(r,m),rating:0,note:''}});break}
+ case 'logother':{const cur=currentRec()||recs().filter(taken).sort((a,b)=>lastTouch(b)-lastTouch(a))[0];if(!cur){toast('Take a topic first, then log what you find for it.');break}
+  openSheet('log',{rid:cur.id,topicTitle:'',free:true,isNew:true,e:{title:'',url:'',kind:'watch',date:ymd(now()),tags:autoTags(cur,{kind:'watch',url:'',site:''}).filter(t=>t!=='video'),rating:0,note:''}});break}
+ case 'logedit':{const rr=S.records[b.dataset.id],e=rr&&(rr.diary||[]).find(d=>d.id===b.dataset.e);if(e)openSheet('log',{rid:rr.id,topicTitle:rr.topic.title,editing:true,e:clone(e)});break}
+ case 'lgkind':if(UI.sheet){UI.sheet.data.e.kind=b.dataset.v;syncLogForm();renderSheet()}break;
+ case 'lgrate':if(UI.sheet){const v=+b.dataset.v;UI.sheet.data.e.rating=UI.sheet.data.e.rating===v?0:v;syncLogForm();renderSheet()}break;
+ case 'lgtagx':if(UI.sheet){UI.sheet.data.e.tags.splice(+b.dataset.i,1);syncLogForm();renderSheet()}break;
+ case 'lgdel':{const d=UI.sheet&&UI.sheet.data,rr=d&&S.records[d.rid];if(rr){rr.diary=(rr.diary||[]).filter(x=>x.id!==d.e.id);persistRec(rr)}UI.sheet=null;closeSheet();render();toast('Removed from your diary.');break}
+ case 'dtag':UI.diary=UI.diary||{q:'',tag:''};UI.diary.tag=b.dataset.v;render();break;
+ case 'nextfire':location.hash='home';setTimeout(()=>onDraw(),120);break;
+ case 'deeper':location.hash='home';setTimeout(()=>onDraw(b.dataset.cat),120);break;
+ case 'synsel':UI.syn.sel=b.dataset.id;location.hash='synapses';break;
+ case 'instab':UI.insTab=b.dataset.v;render();break;
+/*NEWCASES*/
  case 'signup':if(!ST.storage){toast('Accounts aren’t switched on for this site yet.');break}openSheet('signup');break;
  case 'signin':if(!ST.storage){toast('Accounts aren’t switched on for this site yet.');break}openSheet('signin');break;
  case 'me':if(ACC.on)location.hash='settings';else if(ST.storage)openSheet('signin');else location.hash='settings';break;
@@ -1162,7 +1466,7 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
  if(f==='notes'&&r){r.notes=el.value;const s=$('#notesState');if(s)s.textContent='Saving…';later('n',()=>{persistRec(r);const s2=$('#notesState');if(s2)s2.textContent='Saved.'})}
  else if(f==='challenge'&&r){r.challengeReply=el.value;later('c',()=>persistRec(r))}
  else if(f==='selfck'&&r){r.selfcheck=r.selfcheck||[];r.selfcheck[+el.dataset.i]=el.checked;if(!r.reflectedAt&&r.selfcheck.filter(Boolean).length>=2)r.reflectedAt=now();persistRec(r)}
- else if(f.startsWith('refl.')&&r){r.refl[f.slice(5)]=el.value;later('r',()=>persistRec(r))}
+ else if(f.startsWith('refl.')&&r){r.refl[f.slice(5)]=el.value;later('r',()=>{persistRec(r);if(f==='refl.explain'&&el.value.trim().split(/\s+/).length>=120)unlock('infodump')})}
  else if(f==='minutes'&&r){r.minutes=el.value===''?null:Math.max(0,Math.min(900,Math.round(+el.value)||0));later('m',()=>persistRec(r))}
  else if(f==='studied'&&r){r.studied=el.value||null;later('d',()=>persistRec(r))}
  else if(f==='g-q'){UI.syn.q=el.value;applyHL()}
@@ -1177,6 +1481,7 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
  else if(f==='ai-key'){UI.aiDraft.key=el.value;if(UI.aiDraft.models){UI.aiDraft.models=null;UI.aiDraft.model='';rerender()}else if(UI.aiDraft.err){UI.aiDraft.err='';}}
  else if(f==='ai-model'){UI.aiDraft.model=el.value}
  else if(f==='codeack'&&UI.sheet){UI.sheet.data.ack=el.checked;const bt=$('[data-act=codedone]');if(bt)bt.disabled=!el.checked}
+ else if(f==='diary-q'){UI.diary=UI.diary||{q:'',tag:''};UI.diary.q=el.value;later('dq',render)}
  else if(f==='set-aitips'){S.settings.aiTips=el.checked;persist();render()}
  else if(f==='set-airemind'){S.settings.aiRemind=el.checked;persist()}
  else if(f==='set-name'){S.profile.name=el.value.slice(0,80);later('nm',()=>{persist();renderAvatar()})}
@@ -1185,6 +1490,7 @@ document.addEventListener('submit',e=>{const f=e.target.closest('form[data-form]
 document.addEventListener('change',e=>{const el=e.target;if(el.id==='imp-file'&&el.files&&el.files[0]){if(el.files[0].size>20e6){toast('That file is too large to be a backup.');return}const fr=new FileReader();fr.onload=()=>{$('#imp-text').value=String(fr.result);toast('Backup loaded. Press "Restore and replace".')};fr.readAsText(el.files[0])}});
 $('#sheet').addEventListener('click',e=>{if(e.target.id==='sheet')closeSheet()});
 addEventListener('keydown',e=>{
+ if(e.target&&e.target.id==='lg-tag'&&(e.key==='Enter'||e.key===',')){e.preventDefault();syncLogForm();e.target.value='';renderSheet();setTimeout(()=>{const x=$('#lg-tag');x&&x.focus()},10);return}
  if(e.key==='Escape'&&!$('#sheet').hidden){closeSheet();return}
  if(!$('#sheet').hidden&&e.key==='Tab'){const f=[...$('#sheet').querySelectorAll('a[href],button:not([disabled]),input,select,textarea,summary')].filter(x=>x.offsetParent);if(f.length){const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}}}
  const t=e.target;if(e.ctrlKey||e.metaKey||e.altKey||(t&&t.matches&&t.matches('input,textarea,select,[contenteditable]')))return;
@@ -1196,8 +1502,11 @@ addEventListener('online',()=>{setStore();if(ACC.dirty)saveNow();else if(ACC.on)
 addEventListener('offline',()=>setStore(ACC.on?'offline':''));
 setInterval(updateClock,1000);
 /* ---------- Boot ---------- */
+async function ensureFast(){const c=aiCfg();if(!ST.ai||c.fast)return;try{const list=await listModels(c.provider,S.secrets[c.provider]);c.fast=pickFast(c.provider,list)||c.model;persist()}catch(e){}}
 const d3Ready=new Promise(res=>{if(window.d3)return res();addEventListener('load',()=>res(),{once:true})});
-async function initBrain(){try{const m=await import('./brain.js');BRAIN=m.createBrain({host:$('#stage'),canvas:$('#brain'),label:$('#blabel'),names:REGION_NAMES});$('#stage').classList.add('gl');renderHome()}catch(e){console.warn('Brain unavailable',e)}}
+async function initBrain(){try{const m=await import('./brain.js');BRAIN=m.createBrain({host:$('#stage'),canvas:$('#brain'),label:$('#blabel'),names:REGION_NAMES});$('#stage').classList.add('gl');
+  const HOLD=['Hyperfocus. Everything else goes quiet.','Monotropism, roughly: one channel, full volume.','This is what twenty open tabs feel like from the inside.','Nothing outside this exists for a bit.'];
+  BRAIN.onHold=on=>{let c=$('#holdcap');if(!c){c=document.createElement('p');c.id='holdcap';c.className='holdcap';c.setAttribute('aria-live','polite');$('#stage').appendChild(c)}if(on){c.textContent=HOLD[(S.meta.holds=(S.meta.holds||0)+1)%HOLD.length];c.classList.add('on');document.body.classList.add('focusing')}else{c.classList.remove('on');document.body.classList.remove('focusing')}};renderHome()}catch(e){console.warn('Brain unavailable',e)}}
 async function boot(){
  try{const t=localStorage.getItem('omni-theme');if(t&&t!=='system')document.documentElement.dataset.theme=t}catch(e){}
  buildShell();render();
@@ -1209,7 +1518,8 @@ async function boot(){
    ACC.on=true;ACC.key=dek;ST.mode='account'}
   catch(e){ACC.on=false;await C.devClear().catch(()=>{})}}
  if(!ACC.on){ST.mode='guest';loadGuest()}
- syncAI();ST.loaded=true;await status;render();
+ syncAI();UI.gapDays=S.meta.lastSeen?Math.floor((now()-S.meta.lastSeen)/DAY):0;if(!S.meta.lastSeen||now()-S.meta.lastSeen>6*3600e3){S.meta.lastSeen=now();ST.loaded=true;persist()}
+ ST.loaded=true;await status;render();ensureFast();
  if(ACC.on){ACC.lastPull=now();pull(false).then(()=>{if(ACC.dirty)saveNow()})}
  loadCatalog();initBrain();
  const r=S.records[S.activeId];if(r&&r.capped){toast('A timer was left running for hours, so it was stopped at 3 hours. Adjust the minutes when you record the topic.');r.capped=false;persistRec(r)}}
