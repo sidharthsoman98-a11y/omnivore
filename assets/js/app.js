@@ -1,7 +1,7 @@
 // OMNIVORE. Curiosity without a curriculum.
 // This file is assembled from the app's sections; edit it directly.
 import * as C from './crypto.js';
-import { PROVIDERS, ORDER, AIError, listModels, complete, parseJSON } from './ai.js';
+import { PROVIDERS, ORDER, AIError, listModels, complete, parseJSON, cleanKey, keyProblem } from './ai.js';
 import { motif, keywords } from './motifs.js';
 const $=(s,r=document)=>r.querySelector(s);
 const $$=(s,r=document)=>[...r.querySelectorAll(s)];
@@ -1003,14 +1003,13 @@ async function sheetSubmit(form){const s=UI.sheet;if(!s||s.busy)return;const fd=
  }catch(e){bad('Something went wrong: '+((e&&e.message)||'unknown error')+'. Try again.')}}
 
 /* ---------- AI connect actions ---------- */
-async function aiCheck(){const d=UI.aiDraft,P=PROVIDERS[d.p],key=d.key.trim();
- if(!key){d.err='Paste your key first.';rerender();return}
- if(!P.pattern.test(key)){d.err=`That doesn’t look like a ${P.name} key. ${P.keyHint}.`;rerender();return}
+async function aiCheck(){const d=UI.aiDraft,key=cleanKey(d.key);d.key=key;
+ const bad=keyProblem(key);if(bad){d.err=bad;rerender();return}
  d.busy=true;d.err='';rerender();
  try{const list=await listModels(d.p,key);if(!list.length)throw new AIError('model','This key works but has no text models available.');d.models=list;d.model=list[0].id}
  catch(e){d.err=aiMsg(e)+(e&&e.code==='network'?' Some networks block AI services.':'')}
  finally{d.busy=false;rerender()}}
-async function aiSave(){const d=UI.aiDraft;if(!d.models||!d.model)return;S.secrets=Object.assign({},S.secrets,{[d.p]:d.key.trim()});S.settings.ai={provider:d.p,model:d.model};syncAI();persist();
+async function aiSave(){const d=UI.aiDraft;if(!d.models||!d.model)return;S.secrets=Object.assign({},S.secrets,{[d.p]:cleanKey(d.key)});S.settings.ai={provider:d.p,model:d.model};syncAI();persist();
  UI.aiDraft={p:d.p,key:'',models:null,model:'',busy:false,err:''};toast(`${PROVIDERS[d.p].name} connected.`);rerender()}
 async function aiTestNow(){try{toast('Asking '+aiName()+'…');const v=await ask('Reply with only JSON: {"ok":true,"word":"one interesting English word"}');toast(`${aiName()} answered: ${String(v&&v.word||'ok').slice(0,40)}.`)}catch(e){toast(aiMsg(e))}}
 const rerender=()=>{if(UI.sheet)renderSheet();if(route()==='settings')render()};

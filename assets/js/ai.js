@@ -3,28 +3,41 @@
 
 export const PROVIDERS = {
   gemini: {
-    name: 'Gemini', by: 'Google', keyUrl: 'https://aistudio.google.com/app/apikey', keyHint: 'Starts with AIza',
+    name: 'Gemini', by: 'Google', keyUrl: 'https://aistudio.google.com/app/apikey', keyHint: 'Paste your Gemini API key',
     steps: ['Sign in with your Google account', 'Press "Create API key"', 'Copy the key and paste it below'],
     cost: 'Free tier available. No card needed.',
     privacy: 'On Gemini’s free tier, Google’s terms let it use what you send to improve its products, and people at Google may review it. OMNIVORE sends topic titles, and your notes only when you ask for a quiz or feedback.',
-    pattern: /^AIza[0-9A-Za-z_\-]{20,}$/,
   },
   anthropic: {
-    name: 'Claude', by: 'Anthropic', keyUrl: 'https://platform.claude.com/settings/keys', keyHint: 'Starts with sk-ant-',
+    name: 'Claude', by: 'Anthropic', keyUrl: 'https://platform.claude.com/settings/keys', keyHint: 'Paste your Claude API key',
     steps: ['Sign in to the Claude Console', 'Add credit under Billing (pay as you go)', 'Create a key under Settings, API keys, then paste it below'],
     cost: 'Pay as you go. A research brief costs about a cent.',
     privacy: 'Anthropic doesn’t train on API traffic by default. Requests are billed to your Console account.',
-    pattern: /^sk-ant-[0-9A-Za-z_\-]{20,}$/,
   },
   openai: {
-    name: 'ChatGPT', by: 'OpenAI', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'Starts with sk-',
+    name: 'ChatGPT', by: 'OpenAI', keyUrl: 'https://platform.openai.com/api-keys', keyHint: 'Paste your OpenAI API key',
     steps: ['Sign in to the OpenAI Platform (separate from a ChatGPT Plus plan)', 'Add credit under Billing', 'Create a secret key and paste it below'],
     cost: 'Pay as you go. A research brief costs about a cent.',
     privacy: 'OpenAI doesn’t train on API traffic by default. Requests are billed to your Platform account.',
-    pattern: /^sk-[0-9A-Za-z_\-]{20,}$/,
   },
 };
 export const ORDER = ['gemini', 'anthropic', 'openai'];
+
+/** Tidies a pasted key (spaces, quotes, a pasted "KEY=" prefix). Format is never enforced:
+ *  providers change key formats, so the provider itself decides whether a key works. */
+export function cleanKey(raw) {
+  let k = String(raw || '').trim().replace(/^["'`]+|["'`]+$/g, '');
+  k = k.replace(/^[A-Z_]*API_KEY\s*[=:]\s*/i, '').replace(/^Bearer\s+/i, '').trim();
+  return k;
+}
+/** Only rejects input that cannot be a key at all; returns an error message or ''. */
+export function keyProblem(k) {
+  if (!k) return 'Paste your key first.';
+  if (/\s/.test(k)) return 'That has spaces or line breaks in it. Copy the key again, on its own.';
+  if (k.length < 16) return 'That looks too short to be a key. Copy the whole key.';
+  if (k.length > 400) return 'That looks too long to be a key. Copy just the key.';
+  return '';
+}
 
 export class AIError extends Error {
   constructor(code, message, status) { super(message); this.code = code; this.status = status; }

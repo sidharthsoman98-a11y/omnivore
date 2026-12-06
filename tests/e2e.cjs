@@ -32,7 +32,7 @@ async function mockAI(page, log) {
   await m.screenshot({ path: OUT + 'm-session-full.png', fullPage: true });
   // connect AI
   await m.goto(BASE + '#settings/ai'); await m.waitForTimeout(800);
-  await m.fill('#ai-key', 'AIzaSyMOCKMOCKMOCKMOCKMOCKMOCK123'); await m.click('[data-act=aicheck]'); await m.waitForTimeout(600);
+  await m.fill('#ai-key', 'AQ.Ab8RN6LmockKeyInTheNewerFormat42'); await m.click('[data-act=aicheck]'); await m.waitForTimeout(600);
   console.log('models offered:', await m.$$eval('#ai-model option', o => o.map(x => x.textContent)));
   await m.screenshot({ path: OUT + 'm-ai.png' });
   await m.click('[data-act=aisave]'); await m.waitForTimeout(400);
