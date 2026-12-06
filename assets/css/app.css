@@ -612,8 +612,8 @@ body.focusing #hero{opacity:.12;transition:opacity .5s}#hero{transition:opacity 
 @keyframes igin{from{opacity:0}}@keyframes igbar{from{transform:translateX(-100%)}to{transform:translateX(260%)}}
 
 /* Trait toast */
-.trait{position:fixed;left:50%;top:calc(var(--bar) + 14px);z-index:80;display:flex;align-items:center;gap:14px;max-width:min(560px,calc(100vw - 24px));padding:14px 18px;border-radius:20px;background:var(--night);color:var(--onnight);box-shadow:0 20px 50px -20px rgba(0,0,0,.6);transform:translate(-50%,-140%);transition:transform .55s cubic-bezier(.2,.9,.2,1.1);pointer-events:none}
-.trait.on{transform:translate(-50%,0);pointer-events:auto}
+.trait{position:fixed;left:50%;top:calc(var(--bar) + 14px);z-index:80;display:flex;align-items:center;gap:14px;max-width:min(560px,calc(100vw - 24px));padding:14px 18px;border-radius:20px;background:var(--night);color:var(--onnight);box-shadow:0 20px 50px -20px rgba(0,0,0,.6);transform:translate(-50%,calc(-100% - var(--bar) - 40px));visibility:hidden;transition:transform .55s cubic-bezier(.2,.9,.2,1.1),visibility 0s linear .55s;pointer-events:none}
+.trait.on{transform:translate(-50%,0);visibility:visible;transition-delay:0s;pointer-events:auto}
 .trait small{display:block;font:600 12.5px var(--ui);color:var(--zb)}.trait b{display:block;font:800 18px/1.2 var(--ui)}.trait em{display:block;font:italic 400 14.5px/1.4 var(--read);color:var(--onnight-m)}
 .trait-go{color:var(--onnight);font:600 13.5px var(--ui);white-space:nowrap}
 .trait-ic{position:relative;width:40px;height:40px;flex:none;border-radius:50%;background:conic-gradient(from 200deg,var(--zl),var(--zb),var(--zr),var(--zl))}

@@ -853,7 +853,7 @@ function applyQuick(r,v){if(!v||typeof v!=='object')return;
  if(!r.pack||r.pack.offline){const p=cleanPack({why:v.gist,questions:v.questions,terms:v.terms,objectives:[],searches:[]},r.topic,'ai');if(!p.offline){p.quick=true;p.searches=(r.pack&&r.pack.searches)||offlinePack(r.topic).searches;r.pack=p}}
  persistRec(r)}
 function runQuick(r){const k=rs(r.id);if(k.quick||r.quick||!ST.ai)return k.quick||Promise.resolve();
- k.quick=(async()=>{try{applyQuick(r,await askTier(quickPrompt(r),'fast','quick'))}catch(e){k.qerr=e}finally{refreshTopic(r)}})();return k.quick}
+ k.quick=(async()=>{try{const out=await askTier(quickPrompt(r),'fast','quick');applyQuick(r,parseJSON(typeof out==='string'?out:out.text))}catch(e){k.qerr=e}finally{refreshTopic(r)}})();return k.quick}
 function cleanOverview(o){o=o&&typeof o==='object'?o:{};return {summary:str(o.summary,1600),know:strs(o.know,9,320),
  timeline:(Array.isArray(o.timeline)?o.timeline:[]).map(x=>({when:str(x&&x.when,40),what:str(x&&x.what,220)})).filter(x=>x.what).slice(0,10),
  debates:(Array.isArray(o.debates)?o.debates:[]).map(x=>({view:str(x&&x.view,120),case:str(x&&x.case,320)})).filter(x=>x.view).slice(0,5),
@@ -865,6 +865,7 @@ function fitPlan(mats,M){const order=m=>PHKEY.indexOf(m.phase);mats.sort((a,b)=>
 async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep;if(r.research&&r.research.state==='done'&&!force)return;
  k.ctl=new AbortController();k.step='search';k.start=now();k.found=0;k.kept=0;refreshTopic(r);
  k.deep=(async()=>{try{
+  if(k.quick)await Promise.race([k.quick,wait(4000)]);
   const res=await askTier(deepPrompt(r),'main','search',k.ctl.signal);const txt=typeof res==='string'?res:res.text;const v=parseJSON(txt);
   let mats=cleanMaterials(v.materials);const extra=((res&&res.sources)||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,6);
   k.step='check';k.found=mats.length;refreshTopic(r);
