@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Privacy notice · OMNIVORE</title>
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#100c2b">
+<link rel="icon" href="/assets/icons/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/app.css">
+</head>
+<body data-route="doc" class="doc">
+<header class="topbar"><a class="mark" href="/#home"><i aria-hidden="true"></i>OMNIVORE</a><span class="store"></span><a class="btn sm" href="/#home">Back to OMNIVORE</a></header>
+<main id="main" class="wrap pad legal">
+<h1>Privacy notice</h1>
+<p class="mute">Last updated 6 December 2026. OMNIVORE is a small, non-commercial project shared among friends. This notice explains, in plain language, what it stores and who can see it.</p>
+
+<h2>The short version</h2>
+<ul class="plain">
+<li>Your topics, notes, reflections, name, email and AI key are <b>encrypted on your own device</b> before anything is uploaded. The server only ever holds scrambled data that it cannot read. Neither the person who runs OMNIVORE nor the hosting companies can read it.</li>
+<li>There are no ads, no trackers, no analytics and no third-party scripts. Fonts and libraries are served from OMNIVORE itself.</li>
+<li>You can download everything, or delete your account and every byte stored for it, from Settings at any time.</li>
+</ul>
+
+<h2>What is stored, and where</h2>
+<p><b>If you use OMNIVORE without an account</b>, everything stays in your browser’s local storage on that device. Nothing is sent to OMNIVORE’s server. If you connect an AI there, its key is saved in that browser unencrypted, like any website setting.</p>
+<p><b>If you create an account</b>, the server (Upstash Redis, run through Vercel) stores:</p>
+<ul class="plain">
+<li>an anonymous account number, and an opaque login identifier and recovery identifier derived from your details on your device. They can’t be turned back into your email;</li>
+<li>a one-way hash of an authentication key, used to check that you know your passphrase;</li>
+<li>your vault key, locked with keys only your passphrase or recovery code can produce;</li>
+<li>your encrypted data (AES-256-GCM), its size, a version number and when it was created and last changed;</li>
+<li>sign-in sessions, stored as hashes, which expire after 30 days;</li>
+<li>short-lived counters used to block password-guessing, keyed by a daily-salted hash of your IP address. They expire within 15 minutes and the raw address is never stored.</li>
+</ul>
+<p>Your email is used only on your device, as part of deriving your keys. It is never sent to the server in readable form, and OMNIVORE never emails you.</p>
+<p>Your device keeps a copy of your vault key (in a form that scripts can’t export) and an encrypted copy of your data, so the app opens quickly and works offline. Signing out removes both.</p>
+
+<h2>AI providers</h2>
+<p>If you connect Gemini (Google), Claude (Anthropic) or ChatGPT (OpenAI), requests go directly from your browser to that company using your own key. OMNIVORE’s server is never involved. What is sent depends on what you do: a topic’s title and description for a research brief or new topics, and your notes only when you ask for a quiz, feedback, a knowledge card or connections. That company’s own terms and privacy policy apply to those requests, and it bills you directly.</p>
+<p><b>Gemini’s free tier:</b> Google’s terms let it use content sent through unpaid quota to improve its products, and human reviewers may read it. Don’t put anything private into notes you send to AI on the free tier. Anthropic and OpenAI say they don’t train on API traffic by default.</p>
+
+<h2>Why it is processed</h2>
+<p>Only to run the app for you: to save and sync your learning across your devices. Nothing is sold, shared for advertising, profiled or used to train any model by OMNIVORE. Processing is based on your consent when you create an account, which you can withdraw at any time by deleting the account.</p>
+
+<h2>Your rights</h2>
+<p>You can see and correct everything in the app, download a full copy (Settings, Your data), and delete your account permanently (Settings, Your data, Delete my account). Deletion removes your record from the database immediately. Any copy the storage provider keeps in its own short-term backups is still encrypted and unreadable. For any question or complaint about how your data is handled, contact the person who invited you to OMNIVORE, who runs it.</p>
+
+<h2>Security</h2>
+<p>Passphrases are stretched with PBKDF2-SHA-256 (600,000 rounds) on your device. Data is encrypted with AES-256-GCM. Pages are served only over HTTPS with a strict content security policy, sessions use secure, HttpOnly, same-site cookies, and repeated wrong passphrases are rate-limited. Because nobody else holds your keys, nobody can reset a forgotten passphrase: keep your recovery code safe.</p>
+
+<h2>Age</h2>
+<p>OMNIVORE is for adults. You need to be 18 or older to create an account. The AI providers also require users to be 18 or older.</p>
+<p><a class="btn" href="/terms">Read the terms</a></p>
+</main>
+</body>
+</html>

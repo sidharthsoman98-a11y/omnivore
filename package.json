@@ -1,0 +1,10 @@
+{
+  "name": "omnivore",
+  "private": true,
+  "type": "module",
+  "description": "OMNIVORE: curiosity without a curriculum. Static app plus two Vercel functions for encrypted accounts.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "test": "node tests/api.test.js && node tests/crypto.test.js"
+  }
+}
