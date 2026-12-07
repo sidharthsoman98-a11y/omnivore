@@ -4,7 +4,7 @@ const OUT = '/home/claude/shots/pat/'; require('fs').mkdirSync(OUT, { recursive:
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
 (async () => {
   const { start } = await import('./devserver.js'); const { srv } = await start(8796); const B = 'http://localhost:8796/';
-  const b = await chromium.launch(); const p = await (await b.newContext({ viewport: { width: 1280, height: 860 } })).newPage();
+  const b = await chromium.launch(); const p = await (await b.newContext({ serviceWorkers: 'block',  viewport: { width: 1280, height: 860 } })).newPage(); await p.route('**/packs/**', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
   const errs = [], ai = []; p.on('pageerror', e => errs.push(e.message));
   await p.route('https://en.wikipedia.org/**', r => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(r.request().url().includes('api.php') ? { query: { search: [] } } : {}) }));
   await p.route('https://generativelanguage.googleapis.com/**', async r => {

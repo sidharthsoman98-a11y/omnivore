@@ -16,26 +16,33 @@ const fmin=ms=>{const m=Math.round(ms/MIN);if(m<60)return m+' min';const h=Math.
 const RMQ=matchMedia('(prefers-reduced-motion: reduce)');
 const rnd=()=>{const a=new Uint32Array(1);crypto.getRandomValues(a);return a[0]/4294967296};
 /* ---------- Topic universe ---------- */
-const CATS=[['phil','Philosophy'],['psych','Psychology'],['soc','Society & anthropology'],['pol','Politics & policy'],['geo','Geopolitics'],['hist','World history'],['india','India, past & present'],['econ','Economics & money'],['biz','Business & brands'],['tech','Technology & AI'],['sci','Science & space'],['body','Body & medicine'],['sport','Sporting culture'],['games','Football, cricket, tennis, F1'],['film','Cinema & TV'],['music','Music'],['lit','Literature'],['art','Art, design & architecture'],['photo','Photography'],['food','Food & cuisine'],['travel','Geography & travel'],['net','Internet culture'],['law','Law & ethics'],['lang','Language'],['eco','Climate & nature'],['odd','Rabbit holes']];
+const CATS=[['phil','Philosophy'],['psych','Psychology'],['soc','Society & anthropology'],['pol','Politics & policy'],['geo','Geopolitics'],['hist','World history'],['india','India, past & present'],['econ','Economics & money'],['biz','Business & brands'],['tech','Technology & AI'],['sci','Science & space'],['math','Mathematics & logic'],['eng','Engineering & how things work'],['body','Body & medicine'],['sport','Sporting culture'],['games','Football, cricket, tennis, F1'],['vgame','Video games'],['film','Cinema & TV'],['music','Music'],['lit','Literature'],['myth','Religion & mythology'],['art','Art, design & architecture'],['photo','Photography'],['fashion','Fashion & style'],['food','Food & cuisine'],['travel','Geography & travel'],['city','Cities & urban life'],['net','Internet culture'],['media','News & media'],['law','Law & ethics'],['lang','Language'],['eco','Climate & nature'],['odd','Rabbit holes']];
 const CAT=Object.fromEntries(CATS);
 const DIFF={1:'Accessible',2:'Intermediate',3:'Demanding'};
 /* Brain metaphor: hemisphere zone and a region for each subject (labelled in-app as a metaphor, not neuroscience) */
-const ZONE={econ:'L',biz:'L',pol:'L',law:'L',lang:'L',tech:'L',sci:'L',geo:'L',body:'L',art:'R',photo:'R',film:'R',music:'R',lit:'R',food:'R',travel:'R',phil:'B',psych:'B',soc:'B',hist:'B',india:'B',net:'B',odd:'B',eco:'B',sport:'B',games:'B'};
+const ZONE={math:'L',eng:'L',fashion:'R',vgame:'R',media:'B',city:'B',myth:'B',econ:'L',biz:'L',pol:'L',law:'L',lang:'L',tech:'L',sci:'L',geo:'L',body:'L',art:'R',photo:'R',film:'R',music:'R',lit:'R',food:'R',travel:'R',phil:'B',psych:'B',soc:'B',hist:'B',india:'B',net:'B',odd:'B',eco:'B',sport:'B',games:'B'};
 const ZNAME={L:'Analytic',R:'Expressive',B:'Bridge'};
-const REG={econ:'Left prefrontal cortex',biz:'Left lateral frontal lobe',pol:'Left superior frontal gyrus',law:'Left inferior frontal gyrus',lang:'Left temporal language areas',tech:'Left parietal lobe',sci:'Left parieto-occipital region',geo:'Left supramarginal gyrus',body:'Left sensorimotor strip',art:'Right occipital lobe',photo:'Right lateral occipital cortex',film:'Right dorsal visual stream',music:'Right auditory cortex',lit:'Right anterior temporal lobe',food:'Right insula',travel:'Right parietal lobe',phil:'Medial prefrontal cortex',psych:'Medial prefrontal cortex',soc:'Cingulate cortex',odd:'Amygdala',hist:'Hippocampus',india:'Hippocampus',net:'Thalamus',eco:'Precuneus',sport:'Cerebellum',games:'Cerebellum'};
+const REG={math:'Left angular gyrus',eng:'Left intraparietal sulcus',fashion:'Right fusiform gyrus',vgame:'Right premotor cortex',media:'Anterior cingulate cortex',city:'Entorhinal cortex',myth:'Temporal pole',econ:'Left prefrontal cortex',biz:'Left lateral frontal lobe',pol:'Left superior frontal gyrus',law:'Left inferior frontal gyrus',lang:'Left temporal language areas',tech:'Left parietal lobe',sci:'Left parieto-occipital region',geo:'Left supramarginal gyrus',body:'Left sensorimotor strip',art:'Right occipital lobe',photo:'Right lateral occipital cortex',film:'Right dorsal visual stream',music:'Right auditory cortex',lit:'Right anterior temporal lobe',food:'Right insula',travel:'Right parietal lobe',phil:'Medial prefrontal cortex',psych:'Medial prefrontal cortex',soc:'Cingulate cortex',odd:'Amygdala',hist:'Hippocampus',india:'Hippocampus',net:'Thalamus',eco:'Precuneus',sport:'Cerebellum',games:'Cerebellum'};
 window.OMNI_REGIONS=Object.fromEntries(CATS.map(([k,n])=>[k,{cat:n,region:REG[k],extra:''}]));
 /* top-down positions for the learning graph: x left to right, y front (top) to back */
-const TOP={econ:[.27,.2],biz:[.14,.28],pol:[.36,.24],law:[.13,.16],lang:[.08,.45],tech:[.31,.52],sci:[.22,.7],geo:[.13,.6],body:[.37,.42],art:[.72,.8],photo:[.86,.68],film:[.62,.72],music:[.92,.45],lit:[.87,.3],food:[.79,.18],travel:[.73,.52],phil:[.46,.12],psych:[.54,.19],soc:[.46,.36],odd:[.54,.29],net:[.54,.43],hist:[.46,.52],india:[.54,.58],eco:[.46,.68],sport:[.43,.9],games:[.57,.9]};
+const TOP={math:[.2,.38],eng:[.27,.84],fashion:[.9,.86],vgame:[.66,.38],media:[.5,.8],city:[.38,.68],myth:[.62,.84],econ:[.27,.2],biz:[.14,.28],pol:[.36,.24],law:[.13,.16],lang:[.08,.45],tech:[.31,.52],sci:[.22,.7],geo:[.13,.6],body:[.37,.42],art:[.72,.8],photo:[.86,.68],film:[.62,.72],music:[.92,.45],lit:[.87,.3],food:[.79,.18],travel:[.73,.52],phil:[.46,.12],psych:[.54,.19],soc:[.46,.36],odd:[.54,.29],net:[.54,.43],hist:[.46,.52],india:[.54,.58],eco:[.46,.68],sport:[.43,.9],games:[.57,.9]};
 const SEED={
-phil:`2|The philosophical problem of personal identity|If every cell in you is replaced over the years, what exactly makes you the same person?
+phil:`2|The philosophical problem of personal identity|What makes you the same person over time, when your body, memories and character all change?
 1|The trolley problem and why it won't go away|A thought experiment that sounds silly until you have to programme a self-driving car.
 1|Stoicism's revival as a self-help brand|How a Roman philosophy of endurance became a productivity aesthetic, and what got lost.
 3|Nagarjuna and the Buddhist idea of emptiness|A second-century Indian logician whose arguments still unsettle Western metaphysics.
 2|What existentialism actually claims|Beyond the black turtlenecks: freedom, anguish and making meaning without a script.
 1|The ship of Theseus and the problem of change|The oldest puzzle about whether anything, from a boat to a band, stays the same.
-2|Why the free will debate refuses to die|Neuroscience says decisions start before awareness; courts still hold people responsible.
+2|Why the free will debate refuses to die|Some neuroscience suggests brain activity precedes awareness of choosing, yet courts still hold people responsible.
 2|Effective altruism: its rise, its scandal and its critics|A movement to do the most good with maths, and what the FTX collapse revealed about it.
-2|Charvaka: India's ancient materialists|Sceptics who rejected gods, rebirth and scripture more than two thousand years ago.`,
+2|Charvaka: India's ancient materialists|Sceptics who rejected gods, rebirth and scripture, known mainly through the writings of the philosophers who opposed them.
+2|Plato's cave in the age of the algorithm|An allegory written about 2,400 years ago reads uncomfortably like a description of a personalised feed.
+2|Utilitarianism and its uncomfortable sums|Bentham wanted his preserved body displayed, and it still sits in a glass case at University College London.
+3|Wittgenstein and the limits of language|He thought he had solved philosophy, quit to teach primary school, then came back to dismantle his own book.
+2|Advaita Vedanta and the self that isn't separate|Shankara argued the individual self and ultimate reality are one, an idea that still shapes Indian thought.
+1|Simone de Beauvoir and 'one is not born a woman'|Published in 1949, The Second Sex sold quickly, was condemned by the Vatican and became a founding text of modern feminism.
+2|The experience machine: would you plug in?|Robert Nozick asked whether you would choose a perfect simulated life, and most people say no. Why?
+3|Absurdism: Camus and the myth of Sisyphus|Camus argued we must imagine Sisyphus happy, a strange kind of hope for a pointless universe.`,
 psych:`1|Why do humans believe in conspiracy theories?|Pattern-seeking, distrust and belonging explain more than gullibility does.
 1|The psychology of nostalgia|Once diagnosed as a disease of soldiers, now one of marketing's strongest levers.
 2|The replication crisis in psychology|Why famous findings like power posing and ego depletion failed when retested.
@@ -43,15 +50,29 @@ psych:`1|Why do humans believe in conspiracy theories?|Pattern-seeking, distrust
 2|The Stanford Prison Experiment, reconsidered|A textbook study about situational cruelty that may have been coached.
 1|Procrastination as a mood problem, not a time problem|Research recasts delay as avoiding bad feelings rather than mismanaging hours.
 2|The Dunning-Kruger effect and how it gets misused|The internet's favourite insult rests on shakier statistics than most people realise.
-1|Flow: the psychology of total absorption|Why time disappears for surgeons, gamers, footballers and musicians.`,
+1|Flow: the psychology of total absorption|Why time disappears for surgeons, gamers, footballers and musicians.
+2|Cognitive dissonance and the cult that predicted the end of the world|When the flying saucer didn't come in 1954, the believers became more convinced, not less.
+1|The marshmallow test, revisited|A famous study on delayed gratification looks different once family income is taken into account.
+2|Why we remember things that never happened|Elizabeth Loftus showed that people can be led to remember being lost in a shopping mall as children.
+2|The bystander effect and the Kitty Genovese story|The case that launched the research was misreported, but the psychology it sparked still holds.
+1|Attachment styles: science or pop psychology?|A theory built on infants and strange rooms became the internet's favourite way to explain dating.
+2|Choice overload and the jam study|Shoppers offered 24 jams were less likely to buy than those offered six. Does it replicate?
+3|The predictive brain: perception as controlled hallucination|Neuroscientists increasingly argue the brain guesses the world first and checks the senses second.`,
 soc:`1|Why do football clubs become part of people's identities?|Place, family inheritance and tribe in a game that is now a global business.
 1|The unwritten rules of queueing across cultures|Fairness, order and why some societies barely queue at all.
 2|How caste survives in modern workplaces and apps|An ancient hierarchy that shows up in hiring, housing and matrimonial filters.
 2|Gift economies and why a gift is never free|Marcel Mauss, the potlatch and the obligations hidden in generosity.
-1|The loneliness epidemic: real or overstated?|What the data actually says about isolation in hyper-connected societies.
+1|The loneliness epidemic: real or overstated?|Loneliness is widely reported as rising, but the long-run data is mixed and depends on how it is measured.
 1|Why we tip, and who it really serves|A custom tangled up with low wages, and why it varies so much by country.
 2|Bowling Alone and the decline of social capital|Robert Putnam's argument that civic life is eroding, and the case against it.
-1|Why Indian weddings keep getting bigger|Status, kinship and a wedding economy worth billions.`,
+1|Why Indian weddings keep getting bigger|Status, kinship and a wedding economy worth billions.
+2|Why do we fear crime more as it falls?|In many countries surveys show people think crime is rising even in years when it is falling.
+1|The joint family and its slow transformation in India|Nuclear households are now the most common type in Indian surveys, yet kin networks still shape marriage, care and money.
+2|Meritocracy and its discontents|Michael Young's 1958 satire popularised the word 'meritocracy' as a warning, not an ideal.
+2|Why rituals survive in secular societies|Graduations, birthday candles and minute silences: secular life is full of rituals that work like religion.
+3|Moral panics from comics to video games|In 1954 the US Senate held hearings on whether comic books caused juvenile delinquency.
+2|The sociology of cricket fandom in South Asia|Cricket became the shared language of a region partitioned by politics.
+1|Why people move: the push and pull of migration|India has the world's largest diaspora: more people born in India live abroad than from any other country.`,
 pol:`2|How first-past-the-post shapes party systems|Duverger's law and why some democracies drift toward two parties.
 2|Universal basic income: what the pilots found|Kenya, Finland and the experiments that tested no-strings cash.
 2|Why populism surged in the 2010s|Economic anxiety, cultural backlash or a changed media system?
@@ -59,15 +80,29 @@ pol:`2|How first-past-the-post shapes party systems|Duverger's law and why some 
 2|Regulatory capture: when the regulated write the rules|How industries come to shape the agencies meant to oversee them.
 2|The idea of the deep state|Bureaucratic resistance, conspiracy theory, or a bit of both?
 1|India's electronic voting machines and the trust debate|The world's largest election machinery and the arguments around it.
-2|Participatory budgeting: citizens spending public money|From Porto Alegre to Pune, democracy at the scale of potholes.`,
+2|Participatory budgeting: citizens spending public money|From Porto Alegre to Pune, democracy at the scale of potholes.
+2|Why do democracies backslide?|Most modern democracies that fail are dismantled slowly by elected leaders, not overthrown in coups.
+2|Federalism in India: cooperative or competitive?|GST required states to give up taxing powers, the biggest change to Indian fiscal federalism in decades.
+1|How lobbying actually works|Lobbying is legal, often useful and sometimes indistinguishable from buying access. Where is the line?
+2|The politics of the census|Census numbers decide seats, money and recognition, which is why counting people is political.
+3|Proportional representation versus winner-takes-all|New Zealand switched electoral systems by referendum in the 1990s. What changed?
+2|Why voter turnout varies so much|Australia fines people who don't vote, and turnout there has been around 90 per cent for a century.
+2|The welfare state's surprising conservative origins|Bismarck introduced state pensions and health insurance partly to undercut the socialists.`,
 geo:`2|Why the Strait of Malacca matters to everyone|A narrow channel carrying a huge share of world trade and China's oil.
 2|Belt and Road: development finance or debt trap?|China's infrastructure push and the contested story of Hambantota port.
-1|Why so many African borders are straight lines|The Berlin Conference and the long shadow of colonial map-making.
+1|Why so many African borders are straight lines|The Berlin Conference set rules for colonial claims, but later treaties drew most African borders, often along lines of latitude and longitude.
 2|The Arctic as the next great-power frontier|Melting ice, new shipping lanes and a quiet scramble for resources.
 2|From non-alignment to multi-alignment in Indian foreign policy|How India balances the US, Russia and China without picking a side.
 2|The Indus Waters Treaty|A water-sharing deal that survived three wars and is now under strain.
 2|Why sanctions rarely topple regimes|Economic pressure, its human costs and its limited record.
-2|Semiconductors, Taiwan and the geopolitics of chips|Why one island's factories sit at the centre of global security.`,
+2|Semiconductors, Taiwan and the geopolitics of chips|Why one island's factories sit at the centre of global security.
+2|Why Kashmir remains unresolved|A dispute born in 1947 involves three nuclear-armed neighbours and the people who live there.
+2|The Panama Canal and the geography of trade|Droughts lowered water levels so far in 2023 that the canal had to restrict ship crossings.
+1|Why Russia keeps looking for warm-water ports|Geography has shaped Russian strategy for centuries, from the Baltic to the Black Sea.
+3|Water wars: the Nile and the Grand Ethiopian Renaissance Dam|Africa's largest hydroelectric dam sits upstream of Egypt, which depends on the Nile for nearly all its water.
+2|The South China Sea and the nine-dash line|An international tribunal rejected China's claim in 2016, and the dispute carried on regardless.
+2|Why Singapore punches above its weight|A city state with no natural resources became one of the richest places on earth.
+2|The Quad and the Indo-Pacific idea|How a loose grouping of India, Japan, Australia and the US became a strategic idea.`,
 hist:`2|The history of propaganda in modern warfare|From First World War posters to short-form video, how states sell war.
 2|How the printing press broke Europe apart|Gutenberg, Luther and a fifteenth-century information explosion.
 2|The Mongol Empire as an engine of globalisation|Brutal conquerors who also stitched Eurasia into one trading network.
@@ -75,24 +110,47 @@ hist:`2|The history of propaganda in modern warfare|From First World War posters
 2|The Haitian Revolution|The only successful slave revolt to found a nation, and the debt it was made to pay.
 1|The travels of Ibn Battuta|A fourteenth-century Moroccan who covered far more ground than Marco Polo.
 1|The Cuban Missile Crisis, day by day|Thirteen days when nuclear war nearly started through miscalculation.
-2|Rosa Luxemburg and the argument over revolution|A socialist thinker murdered in 1919 whose critique of both reformists and Lenin still divides the left.`,
+2|Rosa Luxemburg and the argument over revolution|A socialist thinker murdered in 1919 whose critique of both reformists and Lenin still divides the left.
+2|The Partition of India and the making of two nations|Cyril Radcliffe drew the border in about five weeks, having never visited India before.
+1|The Black Death and the world it left behind|Plague killed perhaps a third of Europe and, for survivors, wages rose.
+2|The East India Company: a corporation that ruled a subcontinent|By 1803 the Company's private army numbered around 260,000, larger than the British Army of the time.
+2|The fall of the Berlin Wall|A garbled press briefing on 9 November 1989 helped open the border earlier and more abruptly than planned.
+3|The Opium Wars and China's century of humiliation|Britain fought two wars with China over trade and opium, and their memory still shapes Chinese politics.
+2|The Meiji Restoration: how Japan modernised in a generation|Within about 40 years Japan went from closed feudal country to defeating Russia in a war.
+1|The history of the calendar|Britain skipped 11 days in September 1752 to switch to the Gregorian calendar.`,
 india:`2|The Indus Valley Civilisation's undeciphered script|A planned urban culture whose writing nobody can read.
 2|The Green Revolution's mixed legacy in Punjab|Famine averted, aquifers drained and a farm crisis seeded.
-1|Why UPI became a global payments case study|How a public digital rail outcompeted cards and private wallets.
+1|Why UPI became a global payments case study|A public, interoperable payments rail now carries most of India's retail digital payments by volume.
 2|The Emergency of 1975 to 1977|Twenty-one months when Indian democracy was suspended, and how it ended.
 2|How the Indian Constitution was argued into being|Ambedkar, the Constituent Assembly debates and a document built to change.
-2|The Chola navy and India's maritime past|A South Indian empire that projected power across Southeast Asia.
-2|The Kerala model of development|High literacy and life expectancy on modest incomes, and the pressures on it now.
+2|The Chola navy and India's maritime past|A South Indian empire whose fleets raided Srivijaya in 1025 and dominated Bay of Bengal trade.
+2|The Kerala model of development|High literacy and life expectancy achieved at low incomes, and the pressures on the model now.
 2|The 1991 balance of payments crisis|Gold flown to London and the reforms that reshaped the economy.
-2|How rich was the Mughal economy?|A quarter of world output, or a statistic that needs unpacking?`,
+2|How rich was the Mughal economy?|A quarter of world output, or a statistic that needs unpacking?
+2|The Vijayanagara Empire and the ruins of Hampi|Foreign visitors described Vijayanagara as one of the largest and richest cities in the world.
+2|Ashoka: from conquest to dhamma|After the bloody Kalinga war, an emperor carved his remorse and his rules into rock across India.
+1|The story of the Indian Railways|One of the world's biggest employers began with a 34 km run from Bombay to Thane in 1853.
+2|The Swadeshi movement and the politics of cloth|Boycotting British cloth became mass politics from 1905, and Gandhi later made the spinning wheel its symbol.
+3|The Bhakti movement and the democratisation of devotion|Poet-saints from many castes sang to god in everyday languages, challenging priestly authority.
+2|The Aadhaar experiment|The world's largest biometric ID system has enrolled well over a billion people. At what cost?
+1|How cricket became an Indian game|A sport brought by colonisers turned into one of the biggest symbols of Indian identity.
+2|The Harappan city plan and ancient urban engineering|Over 4,000 years ago Indus cities had planned streets, standard bricks and covered drains.
+2|The Kohinoor and the politics of returning treasures|The diamond passed through many hands before ending up in the British crown jewels.`,
 econ:`1|How did money evolve from physical objects to digital systems?|Shells, coins, paper, ledgers and now code: what money actually is.
 1|Why inflation hits poorer households hardest|How rising prices quietly redistribute wealth.
-2|The economics of the luxury goods industry|Why some goods sell more when their prices rise.
-2|Why minimum wage rises didn't cause the predicted job losses|Card and Krueger, monopsony power and a reversal in economics.
+2|The economics of the luxury goods industry|Luxury houses sell status and scarcity, and price rises can feed desire, but only up to a point.
+2|Why minimum wage rises didn't cause the predicted job losses|Card and Krueger's 1994 study and monopsony theory challenged textbook predictions, though economists still disagree on the evidence.
 2|What actually caused the 2008 financial crisis|Subprime loans, leverage and the shadow banking system.
-1|Compound interest and the cost of waiting|Why time matters more than returns for anyone in their twenties.
+1|Compound interest and the cost of waiting|Because growth builds on past growth, starting to save earlier can matter as much as chasing higher returns.
 2|Elinor Ostrom and the tragedy of the commons|A Nobel laureate who showed communities often manage shared resources well.
-2|Why housing became unaffordable in big cities|Zoning, finance and a global squeeze on renters and first-time buyers.`,
+2|Why housing became unaffordable in big cities|Zoning, finance and a global squeeze on renters and first-time buyers.
+2|Why do countries get rich?|Economists still argue whether institutions, geography or culture explain the wealth of nations.
+1|The economics of cricket's broadcast rights|IPL media rights for 2023 to 2027 sold for more than 48,000 crore rupees.
+2|What a central bank actually does|Raising interest rates to fight inflation works partly by making people expect lower inflation.
+2|The informal economy and the people it hides|Most Indian workers have no written contract, no pension and no paid leave.
+3|Hyperinflation from Weimar to Zimbabwe|Zimbabwe issued a 100 trillion dollar note in January 2009, as its currency lost value by the day.
+2|Why do some prices end in 99?|Charm pricing exploits how we read numbers from left to right.
+2|Trade wars and who actually pays tariffs|Studies of recent tariffs found the cost fell mostly on domestic importers and consumers.`,
 biz:`1|The myth that Apple never does market research|Design-led strategy, and what the story leaves out.
 1|The razor-and-blades business model|Cheap printers, expensive ink, and why the trick keeps working.
 2|How Zara rewired the fashion supply chain|Two-week design cycles, and who pays for fast fashion.
@@ -100,23 +158,46 @@ biz:`1|The myth that Apple never does market research|Design-led strategy, and w
 2|Amul and the power of the cooperative model|A farmer-owned brand that held off multinationals.
 2|Network effects and why platforms win big|Why the biggest marketplace tends to keep getting bigger.
 1|The rise and fall of WeWork|Office leases dressed up as a technology company.
-2|Why Tata bought Jaguar Land Rover|An Indian conglomerate rescuing a British icon, and what it paid off.`,
+2|Why Tata bought Jaguar Land Rover|An Indian conglomerate rescuing a British icon, and what it paid off.
+2|How Netflix killed Blockbuster, and nearly itself|Blockbuster reportedly passed on buying Netflix for 50 million dollars in 2000.
+1|The story of Infosys and India's IT boom|Seven engineers started a company in 1981 with 10,000 rupees.
+2|Why brands go woke and then go quiet|Brands rushed into social causes in the late 2010s and many then retreated.
+2|The Toyota Production System|Toyota let any worker stop the production line, and quality went up.
+3|Private equity: what it does to companies|Private equity firms buy companies with borrowed money and load the debt onto the company.
+2|How Paper Boat and Indian D2C brands sell nostalgia|Indian drinks brands bottled childhood flavours such as aam panna and jaljeera.
+1|The Coca-Cola recipe and the business of secrets|Trade secrets can last forever, which is why some companies prefer them to patents.`,
 tech:`2|How large language models actually work|Predicting the next word, at a scale that produces something like reasoning.
 2|Why encryption is a political battleground|Backdoors, privacy and the fight over message traceability.
-1|The attention economy and the infinite scroll|Who designed the feed, and why it is so hard to put down.
-1|Undersea cables: how the internet physically works|Glass threads on the ocean floor carry almost all international data.
+1|The attention economy and the infinite scroll|Aza Raskin, who created infinite scroll, has said he regrets how it was used.
+1|Undersea cables: how the internet physically works|Submarine fibre-optic cables carry the great majority of international data traffic, with satellites handling only a small share.
 2|Open source: why people give away software|Linux, licences and the strange economics of free code.
 1|The smartphone before the iPhone|BlackBerry, Nokia and the phones everyone has forgotten.
 2|Algorithmic bias in hiring and lending|How models learn the prejudices buried in their training data.
-2|Moore's law and what comes after it|Sixty years of doubling, and the physics now in the way.`,
+2|Moore's law and what comes after it|Sixty years of doubling, and the physics now in the way.
+2|How GPS works, and why relativity matters|Satellite clocks run fast relative to the ground, and uncorrected the error would add up to roughly 10 km a day.
+1|The history of the password|Fernando Corbato, who helped introduce computer passwords at MIT in the early 1960s, later called them a kind of nightmare.
+2|How recommendation algorithms decide what you see|YouTube has said most viewing time on its platform comes from videos its recommendation system suggests.
+3|Quantum computing: what's real and what's hype|Quantum computers should excel at a few problems, such as simulation and factoring, and offer no help with most everyday computing.
+2|The Y2K bug: overhyped or quietly solved?|Billions were spent fixing date code before 2000, and almost nothing broke. Was it wasted?
+2|How deepfakes work and how to spot them|Generative models can fake faces and voices convincingly from limited footage, and detection is a moving target.
+2|India's digital public infrastructure|Aadhaar, UPI and DigiLocker together became a model other countries study and copy.`,
 sci:`1|Why the sky is blue and sunsets are red|Rayleigh scattering and a childhood question with a satisfying answer.
-2|What dark matter is, and isn't|Most of the universe's mass, and no one has seen it.
+2|What dark matter is, and isn't|About five-sixths of the matter in the universe is dark matter, and no one has detected a particle of it.
 2|CRISPR and the ethics of editing genes|A bacterial immune trick turned into a precision tool.
 3|Why time runs slower near massive objects|General relativity, GPS satellites and the tidal planet in Interstellar.
-1|Chandrayaan-3 and India's low-cost space programme|How ISRO reached the lunar south pole on a modest budget.
+1|Chandrayaan-3 and India's low-cost space programme|ISRO landed near the Moon's south pole in August 2023 for a reported cost of about 6 billion rupees.
 1|The Fermi paradox|If intelligent life should be common, where is everybody?
 3|Quantum entanglement without the mysticism|What Einstein called spooky, and what it does and does not allow.
-2|Evolution's most misunderstood ideas|Survival of the fittest doesn't mean what most people think it means.`,
+2|Evolution's most misunderstood ideas|Survival of the fittest doesn't mean what most people think it means.
+2|How vaccines trained the immune system long before mRNA|Edward Jenner used cowpox in 1796, and the word vaccine comes from the Latin for cow.
+1|Why plate tectonics took 50 years to be accepted|Alfred Wegener proposed continental drift in 1912 and was largely dismissed until the 1960s.
+2|The James Webb Space Telescope's first discoveries|Webb sits about 1.5 million km from Earth and sees the early universe in infrared.
+3|The measurement problem in quantum mechanics|Physicists agree on the equations and still argue about what happens when we look.
+2|Why the dinosaurs died, and why it took so long to prove|The Chicxulub crater in Mexico was linked to the extinction only in 1991.
+1|How Raman scattering won India a Nobel Prize|C. V. Raman discovered the effect in 1928 using simple equipment in Calcutta.
+2|What is entropy, and why does time only go forward?|The arrow of time may come from the universe starting in a very ordered state.
+2|The Higgs boson: what was found and why it matters|CERN announced the discovery in 2012, almost 50 years after the particle was predicted.
+2|Why octopuses are so intelligent|Octopuses have most of their neurons in their arms.`,
 body:`1|Why we sleep, and what happens when we don't|Memory, brain clean-up and the real cost of the all-nighter.
 2|The gut microbiome: what's real and what's hype|Trillions of bacteria and a booming supplement industry.
 2|How mRNA vaccines work|The technology behind the fastest vaccine development in history.
@@ -124,23 +205,44 @@ body:`1|Why we sleep, and what happens when we don't|Memory, brain clean-up and 
 2|Why some things are addictive and others aren't|Dopamine, habit and the environments built around us.
 1|The placebo effect|Inert pills that help, sometimes even when patients know they're inert.
 1|How muscles actually grow|Mechanical tension, protein and progressive overload.
-2|Ayurveda and the evidence question|An ancient system, modern trials and the regulation debate.`,
-sport:`1|Moneyball and the analytics revolution in sport|How a cash-poor baseball team changed how every sport values players.
+2|Ayurveda and the evidence question|An ancient system, modern trials and the regulation debate.
+2|Why we get fevers and why they might help|Fever is an evolved defence, which is why lowering it doesn't always speed recovery.
+1|How the heart keeps time|The heart has its own pacemaker cells and beats roughly 100,000 times a day.
+2|The science of ageing: can it be slowed?|Some animals, such as certain jellyfish, can revert to earlier life stages.
+2|Diabetes in India: why so many, so young?|India has one of the largest numbers of people with diabetes, often at lower body weights.
+3|How the brain's reward system really works|Dopamine is more about wanting and predicting rewards than about pleasure itself.
+2|Why exercise works on the brain|Aerobic exercise is linked to growth in the hippocampus, a region tied to memory.
+1|The history of anaesthesia|Before 1846 surgeons were prized for speed because patients were awake.`,
+sport:`1|Moneyball and the analytics revolution in sport|The Oakland Athletics, with a small budget, used statistics to find undervalued players, and the approach spread across sport.
 2|Sport and apartheid: the boycotts that mattered|How sporting isolation helped pressure South Africa's regime.
 2|The economics of the IPL|Franchises, media rights and the world's richest cricket league.
-2|Why the Olympics often leave host cities in debt|Montreal took three decades to pay off its 1976 Games.
+2|Why the Olympics often leave host cities in debt|Montreal's 1976 Games took about three decades to pay off, and many hosts have since overrun their budgets.
 2|Doping from East Germany to Lance Armstrong|State programmes, cycling scandals and an arms race with the testers.
-1|1983 and the making of India's cricket obsession|The World Cup upset that changed a sport's centre of gravity.
+1|1983 and the making of India's cricket obsession|India won the 1983 World Cup as heavy outsiders, and the victory is widely seen as the start of cricket's boom there.
 1|Muhammad Ali and the athlete as activist|From refusing the draft to taking the knee.
-2|Why marathon times keep falling|Shoes, pacing, science and the sub-two-hour barrier.`,
+2|Why marathon times keep falling|Kelvin Kiptum ran 2:00:35 in 2023, and Eliud Kipchoge's unofficial sub-two run in 2019 showed what pacing and shoes can do.
+2|Women's cricket and the WPL moment|The Women's Premier League's first auction in 2023 made some players crorepatis overnight.
+1|Why home advantage exists|Home teams win more across most sports, and matches played in empty stadiums during the pandemic tested the explanations.
+2|Kabaddi's reinvention as a TV sport|The Pro Kabaddi League, launched in 2014, turned a traditional contact game into a televised franchise sport.
+2|The science of the perfect penalty|Goalkeepers almost always dive left or right, yet a shot aimed at the centre is often the better bet.
+3|Sportswashing: states buying soft power|Gulf states own major football clubs and host world events. Critics call it sportswashing; governments call it economic strategy.
+2|The four-minute mile and the psychology of limits|Roger Bannister broke four minutes in 1954, and others soon followed.
+1|Chess in India: from Anand to a generation of prodigies|India has produced more than 80 grandmasters, many of them teenagers, after Viswanathan Anand's rise.`,
 games:`2|Total Football and the Dutch revolution|Cruyff, space and the ideas behind modern pressing.
 1|How expected goals changed football analysis|A number that explains why the scoreline sometimes lies.
 2|Why Formula 1 is a constructors' sport|Aerodynamics, budget caps and how much the car really matters.
-1|The Federer, Nadal and Djokovic era|Three players, more than sixty Slams, and the greatest-of-all-time argument.
+1|The Federer, Nadal and Djokovic era|Three players, over sixty Grand Slams, and a long argument about who is greatest of all time.
 2|Guardiola's positional play|Possession as defence, and the critics who call it sterile.
 1|How DRS and ball-tracking changed cricket|Technology, umpiring and the umpire's call controversy.
 1|Why Test cricket survives|Five days, possible draws, and a format always said to be dying.
-2|The 50+1 rule in German football|Fan ownership against billionaire clubs.`,
+2|The 50+1 rule in German football|Fan ownership against billionaire clubs.
+2|The offside rule and why it keeps changing|Offside has been rewritten repeatedly since the 1860s, and VAR reopened the argument.
+2|Why Brazil's 1970 team is still called the greatest|Brazil won all six games at the 1970 World Cup with Pelé, Tostão, Gérson, Jairzinho and Rivelino in one attack.
+1|The Ashes: an urn the size of a pepper pot|A pepper-pot-sized urn from 1882-83, kept at Lord's, which rarely travels even when the series is won overseas.
+2|Senna, Prost and F1's greatest rivalry|Team-mates at McLaren, they collided at Suzuka in 1989 and again in 1990 with the title at stake.
+2|How T20 changed batting|Batters now play shots that would have been considered reckless a generation ago.
+3|Gegenpressing and the modern football press|Teams now win the ball back high up the pitch within seconds of losing it.
+1|Wimbledon's traditions and why they last|Wimbledon asks players to wear almost entirely white, a tradition that goes back to Victorian times.`,
 film:`2|Why do film directors use different aspect ratios?|The shape of the frame as a storytelling choice.
 2|The Kuleshov effect and the grammar of editing|How a cut creates meaning that is in neither shot.
 2|Satyajit Ray and the Apu trilogy|How a Bengali debut changed world cinema.
@@ -148,7 +250,14 @@ film:`2|Why do film directors use different aspect ratios?|The shape of the fram
 1|Why Hollywood makes so many sequels|Risk, intellectual property and franchise economics.
 2|Italian neorealism|Non-actors, real streets and post-war cinema stripped bare.
 1|How The Sopranos changed television|Prestige TV, the antihero and the golden age of the series.
-2|How film scores steer your emotions|Leitmotifs, silence and why trailers all sound the same.`,
+2|How film scores steer your emotions|Leitmotifs, silence and why trailers all sound the same.
+2|Bollywood's song and dance, explained|Songs in Hindi cinema do the work that voiceover and montage do elsewhere.
+1|How Pixar tells stories|A widely shared Pixar-linked story template runs: once upon a time, every day, until one day, because of that, until finally.
+2|Kurosawa and the samurai film|Seven Samurai was remade as The Magnificent Seven and shaped modern action cinema.
+3|The French New Wave|Young critics turned directors broke the rules of cinema with jump cuts and handheld cameras.
+2|Why horror films are so profitable|Horror often costs little and can earn many times its budget, though plenty of horror films still flop.
+2|K-dramas and the Korean wave|South Korea's government actively backed its cultural exports in the 1990s and 2000s.
+1|How dubbing and subtitles shape what we watch|Audiences in some countries prefer dubbing while others insist on subtitles.`,
 music:`1|How streaming changed the economics of music|Fractions of a cent per play, and who actually gets paid.
 1|The birth of hip-hop in the Bronx|Block parties, breakbeats and a culture built out of neglect.
 1|A. R. Rahman and the sound of 1990s India|How one soundtrack reset the rules of film music.
@@ -156,7 +265,14 @@ music:`1|How streaming changed the economics of music|Fractions of a cent per pl
 2|Carnatic and Hindustani: how Indian classical music split|Two systems from shared roots, with different philosophies.
 2|The loudness war|Why modern recordings got louder and flatter.
 1|Punk as a political movement|Three chords, a DIY ethic and anger at the establishment.
-1|Why the same four chords are everywhere|The progression behind hundreds of hits, and why it works.`,
+1|Why the same four chords are everywhere|The progression behind hundreds of hits, and why it works.
+2|How Bollywood playback singers became stars|Lata Mangeshkar was long credited with recording thousands of songs in dozens of languages.
+1|Why music gives us chills|Musical frisson is linked to the brain's dopamine reward system.
+2|The Beatles and the invention of the studio album|Sgt Pepper's was built over five months after the Beatles quit touring, using studio techniques hard to reproduce on stage.
+3|Indian film music's debt to Western jazz|Goa's jazz musicians arranged and played much of Bollywood's music in the 1950s and 60s.
+2|Auto-Tune: from studio trick to sound of a generation|A tool invented to correct pitch became an instrument of its own after Cher's Believe.
+2|How K-pop built a global industry|K-pop idols train for years in company systems before debuting.
+1|Why we can't stop listening to the same songs|Familiarity is a major reason people like music, often more than novelty.`,
 lit:`2|Why Kafka still feels modern|Bureaucracy, guilt and how a surname became an adjective.
 2|Magical realism from Marquez to Rushdie|The miraculous told in a deadpan voice.
 1|Orwell versus Huxley: which dystopia came true?|Surveillance and fear, or distraction and pleasure.
@@ -164,7 +280,14 @@ lit:`2|Why Kafka still feels modern|Bureaucracy, guilt and how a surname became 
 2|Toni Morrison and the American canon|Writing Black lives without explaining them to white readers.
 2|Dostoevsky as the novelist of ideas|Crime and Punishment as an argument in fiction.
 1|The rise of translated fiction|Han Kang, Geetanjali Shree and reading across languages.
-1|Vaikom Muhammad Basheer and Malayalam literature|Humane, funny prose about prisons, love and ordinary people.`,
+1|Vaikom Muhammad Basheer and Malayalam literature|Humane, funny prose about prisons, love and ordinary people.
+2|Why Shakespeare still matters 400 years on|Shakespeare is often credited with coining hundreds of words, but many were simply first recorded in his plays.
+1|Premchand and Hindi realism|Premchand made peasants, debt and caste central subjects of Hindi and Urdu fiction in the early twentieth century.
+2|The detective story from Poe to Byomkesh|Poe's Dupin came before Holmes, and Bengal's Byomkesh Bakshy followed.
+3|James Joyce's Ulysses and the modernist novel|The novel follows one day in Dublin, 16 June 1904, now celebrated as Bloomsday.
+2|Tagore, the Nobel and the world|Rabindranath Tagore became the first non-European to win the Nobel Prize in Literature in 1913.
+2|Why we love dystopias|Dystopian fiction booms in anxious times. What does it give readers?
+1|Children's books that grown-ups secretly love|The Little Prince is among the most translated books in the world.`,
 art:`1|Why is modern architecture so controversial?|Brutalism, glass towers and what people actually like living with.
 1|How did Japanese culture influence global design?|Wabi-sabi, Muji and the export of restraint.
 2|Bauhaus: the school that designed modern life|Form follows function, and the furniture in your flat.
@@ -172,31 +295,59 @@ art:`1|Why is modern architecture so controversial?|Brutalism, glass towers and 
 2|Le Corbusier's Chandigarh|A city designed from scratch for a newly independent India.
 1|How streetwear became luxury|Supreme, Virgil Abloh and the economics of hype.
 2|The Bengal School and modern Indian art|Painting as a form of anti-colonial resistance.
-1|Banksy and the economics of street art|A shredded painting that rose in value.`,
+1|Banksy and the economics of street art|A shredded painting that rose in value.
+2|Why the Taj Mahal looks perfect|The Taj Mahal's minarets lean slightly outward, reportedly so they would fall away from the tomb.
+1|How perspective changed painting|Brunelleschi's experiments in Florence in the early 1400s gave painters a geometry of depth.
+2|Frida Kahlo: art, pain and myth|Kahlo painted many self-portraits, often from her bed after a bus accident.
+3|Brutalism: ugly or misunderstood?|Brutalism's name comes from the French béton brut, raw concrete.
+2|The art of the Ajanta caves|Painted in Buddhist caves around 2,000 years ago, they were rediscovered by a British officer in 1819.
+2|Why some artworks sell for hundreds of millions|A painting attributed to Leonardo sold for about 450 million dollars in 2017.
+1|The story of Indian truck art|Hand-painted trucks carry slogans such as 'Horn OK Please' across the subcontinent.`,
 photo:`1|What actually makes a great photograph?|Light, composition, timing, and the harder question of meaning.
 2|Henri Cartier-Bresson and the decisive moment|The instant when form and meaning line up.
-2|How smartphone computational photography works|Your phone takes many images and fuses them into one.
+2|How smartphone computational photography works|Your phone captures many frames in an instant and merges them into one image.
 1|Raghu Rai and Indian photojournalism|Bhopal, Mother Teresa and decades of India in black and white.
 1|Why film photography came back|Grain, scarcity, nostalgia and the cost of a roll.
 2|The ethics of war photography|Documenting suffering, and the question of when to put the camera down.
 2|How cinematographers use lenses to tell stories|Focal length, distortion and the anamorphic look.
-1|The exposure triangle as a creative tool|Aperture, shutter and ISO as choices, not settings.`,
+1|The exposure triangle as a creative tool|Aperture, shutter and ISO as choices, not settings.
+2|Steve McCurry's Afghan Girl and the ethics of the image|An iconic National Geographic cover raises questions about consent decades later.
+1|The rule of thirds and when to break it|Placing a subject off-centre often makes a stronger picture, but not always.
+2|Dorothea Lange's Migrant Mother|One photograph came to define the Great Depression, and its subject later spoke of mixed feelings.
+3|Photography and truth: manipulation before Photoshop|Stalin's censors erased purged officials from photographs decades before digital editing.
+2|Street photography and privacy|Laws on photographing people in public differ widely between countries.
+2|Homai Vyarawalla, India's first woman photojournalist|She photographed India's journey to independence under the name Dalda 13.
+1|Why golden hour light looks so good|Low sun gives warm colour and long shadows that flatter almost everything.`,
 food:`1|How the chilli conquered India|A New World plant that arrived with Portuguese traders.
 1|Why umami took a century to be accepted|Kikunae Ikeda, MSG and a panic with prejudice behind it.
 1|The Maillard reaction|The chemistry of why browned food tastes so good.
 1|How a tyre company created the Michelin Guide|Getting drivers on the road to sell more tyres.
 1|Biryani's many lineages|Hyderabadi, Lucknowi, Kolkata and Malabar: one dish, many histories.
-2|Why most restaurants fail|Thin margins, rent and the economics of a kitchen.
-1|Coffee's journey from Ethiopia to filter kaapi|Smuggled beans, colonial plantations and the South Indian cup.
-2|Fermentation across cultures|Kimchi, idli batter, kombucha and the microbes we domesticated.`,
-travel:`1|Venice, overtourism and the sinking city|Day-tripper fees, floodgates and a city turning into a theme park.
+2|Why most restaurants fail|The claim that nine in ten restaurants fail in a year is a myth, but margins are thin and closures are common.
+1|Coffee's journey from Ethiopia to filter kaapi|Coffee began in Ethiopia and Yemen; legend says Baba Budan brought seven beans to Karnataka, where South India's filter coffee grew.
+2|Fermentation across cultures|Kimchi, idli batter, kombucha and the microbes we domesticated.
+2|The history of tea in India|Indians drank little tea until the 20th century, when growers launched big campaigns to sell it at home.
+1|Why Indian food uses so many spices|Researchers found Indian recipes tend to pair ingredients with few shared flavour compounds.
+2|Street food and the economics of the thela|Street vendors feed millions and work in a legal grey zone.
+3|The science of taste and smell|Much of what we call flavour comes from smell, not the tongue.
+2|Sugar's history: from luxury to everywhere|Sugar was once a luxury spice and became a cheap staple through slavery and industry.
+2|The rise of the cloud kitchen|Delivery apps made it possible to run a restaurant with no dining room.
+1|Why spicy food is addictive|Capsaicin activates heat and pain receptors, and whether the body's response is addictive is debated.`,
+travel:`1|Venice, overtourism and the sinking city|Day-tripper fees, flood barriers and a shrinking resident population in a city that attracts millions of visitors a year.
 2|The Silk Road was never one road|A shifting network of routes, goods and ideas.
 1|Why the Mercator map distorts the world|Greenland looks the size of Africa; it isn't close.
-2|Bhutan's Gross National Happiness|A policy idea, how it is measured, and its contradictions.
+2|Bhutan's Gross National Happiness|Bhutan's Gross National Happiness is a policy framework with nine measured domains, and it coexists with real contradictions.
 2|How Dubai was built|Oil money, ambition and the migrant labour behind the skyline.
 1|Omotenashi and Japanese hospitality|Anticipating needs before they are expressed.
-1|Iceland's tourism boom|How a volcanic eruption put a small island on every itinerary.
-1|Why some countries drive on the left|Swords, horses, Napoleon and the British Empire.`,
+1|Iceland's tourism boom|A 2010 eruption, a currency crash and cheaper flights turned a small island into a tourism hotspot.
+1|Why some countries drive on the left|Swords, horses, Napoleon and the British Empire.
+2|Why the Maldives might disappear|Most Maldivian land lies about a metre above sea level, and the highest natural point is only a few metres up.
+1|The Grand Trunk Road|One of Asia's oldest roads runs about 2,400 km from Bangladesh to Afghanistan.
+2|How guidebooks shaped travel|Lonely Planet started in 1973 with a guide stapled together at a kitchen table.
+2|Ladakh: a high desert under pressure|Tourism and climate change are transforming one of India's most fragile landscapes.
+3|Borders that make no sense|Baarle-Hertog has Belgian enclaves within Dutch land and Dutch enclaves within those.
+2|Why Japan's trains run on time|Shinkansen delays are measured in seconds, and staff use pointing and calling to avoid mistakes.
+1|The world's most remote places|Tristan da Cunha is about 2,400 km from the nearest inhabited land.`,
 net:`1|The life cycle of a meme|From niche joke to brand marketing to cringe.
 2|Why Wikipedia works|An encyclopaedia anyone can edit that mostly stays accurate.
 1|The creator economy and who actually gets paid|A few earn millions; most earn very little.
@@ -204,15 +355,29 @@ net:`1|The life cycle of a meme|From niche joke to brand marketing to cringe.
 1|The Indian internet after Jio|Cheap data and how hundreds of millions came online at once.
 1|Parasocial relationships|Feeling close to people who don't know you exist.
 1|Doomscrolling and negativity bias|Why bad news travels faster and holds attention longer.
-1|The dead internet theory|Bots, AI-generated content and how much of the web is still human.`,
+1|The dead internet theory|Bots, AI-generated content and how much of the web is still human.
+2|How cancel culture works online|Online pile-ons can happen in hours. Who decides when they end?
+1|The rise and fall of TikTok in India|India banned TikTok in 2020, and Instagram Reels and YouTube Shorts filled the gap.
+2|Why misinformation spreads faster than truth|A large study of Twitter found false news spread farther and faster than true news.
+2|The history of the emoji|The first widely used emoji set was designed in Japan in 1999 for mobile phones.
+3|Content moderation and the people who do it|Moderators review graphic content so users don't have to, often for low pay.
+2|Fandom culture from fan fiction to stan wars|Online fandoms organise, fundraise and sometimes harass on a huge scale.
+1|The internet's oldest websites|The first website, at CERN, went online in 1991 and has been restored.`,
 law:`2|The right to be forgotten|Can you erase your past from search results?
 2|Should corporations have rights like people?|Corporate personhood and the Citizens United ruling.
 2|The Puttaswamy judgment and privacy in India|How privacy became a fundamental right.
-2|Peter Singer and the case for animal rights|Speciesism and the argument that changed many diets.
+2|Peter Singer and the case for animal rights|Peter Singer's 1975 book Animal Liberation argued that species alone is not a reason to ignore suffering.
 2|Who is liable when an AI causes harm?|Product liability, negligence and autonomous systems.
 2|Plea bargaining and its hidden costs|Most criminal cases in the United States never reach trial.
 1|The Nuremberg trials and following orders|The founding of international criminal law.
-2|Gig workers: employees or contractors?|Uber, Swiggy and the fight over labour rights on platforms.`,
+2|Gig workers: employees or contractors?|Uber, Swiggy and the fight over labour rights on platforms.
+2|How the Indian Supreme Court became so powerful|Public interest litigation let anyone petition the court on behalf of others.
+1|Why juries exist, and why India abolished them|The Nanavati case of 1959 is often linked to the end of jury trials in India.
+2|Copyright and the public domain|Mickey Mouse's first version entered the US public domain in 2024.
+3|The death penalty debate|More than two-thirds of the world's countries have abolished the death penalty in law or practice.
+2|Section 377 and the road to Navtej Johar|In 2018 the Supreme Court decriminalised consensual same-sex relations in India.
+2|Can you patent life?|Courts have had to decide whether genes, seeds and modified organisms can be owned.
+1|The presumption of innocence|The idea that you are innocent until proven guilty is older than modern courts.`,
 lang:`1|Why English spelling is so chaotic|The Great Vowel Shift, printers and borrowed words.
 2|Does language shape how we think?|The Sapir-Whorf hypothesis and what experiments actually show.
 1|Hinglish and code-switching|Mixing languages as identity, class marker and convenience.
@@ -220,15 +385,29 @@ lang:`1|Why English spelling is so chaotic|The Great Vowel Shift, printers and b
 1|Why some accents carry prestige|Linguistic discrimination and who gets to sound correct.
 2|The Dravidian language family|Tamil, Malayalam, Telugu, Kannada and a lineage separate from Sanskrit.
 2|How babies learn language|Innate grammar or statistical learning?
-1|The rhetoric of great speeches|Ethos, pathos, logos and the rule of three.`,
+1|The rhetoric of great speeches|Ethos, pathos, logos and the rule of three.
+2|Why Sanskrit fascinates linguists|Comparing Sanskrit with Greek and Latin helped prove the Indo-European language family.
+1|How emoji became a language, or didn't|Linguists debate whether emoji have grammar or just add tone.
+2|The politics of Hindi as a national language|Tamil Nadu's anti-Hindi agitations shaped India's language policy.
+3|Why some languages have no words for left and right|Some Aboriginal languages use compass directions instead of left and right.
+2|How slang is born and dies|Slang often starts in small groups and dies when it goes mainstream.
+2|Endangered scripts and the fight to digitise them|Many scripts still lack full support on phones and computers.
+1|The surprising origins of everyday words|Shampoo comes from the Hindi champo, and many other English words come from Indian languages.`,
 eco:`2|Carbon offsets: do they work?|Credits for forests that were never at risk.
-1|Why India's cities flood every monsoon|Encroached lakes, blocked drains and concrete.
+1|Why India's cities flood every monsoon|Encroached lakes, blocked drains, paved ground and intense rain.
 1|The Western Ghats as a biodiversity hotspot|A mountain range older than the Himalayas, under pressure.
 1|Wolves in Yellowstone and the idea of rewilding|How one predator changed rivers, a contested story.
 2|Climate justice: who should pay?|Historical emissions, loss and damage, and fairness between nations.
 1|The plastic recycling myth|Why only a small fraction of plastic is ever recycled.
 1|Why bees matter|Pollination, colony collapse and the food on your plate.
-2|Nuclear power's image problem|Chernobyl and Fukushima fears against low-carbon reality.`,
+2|Nuclear power's image problem|Chernobyl and Fukushima fears against low-carbon reality.
+2|Why the Amazon may be nearing a tipping point|Scientists warn parts of the Amazon could shift from rainforest towards savanna.
+1|How Chipko started a movement|In the 1970s villagers in the Himalayas hugged trees to stop them being cut.
+2|Coral bleaching and the Great Barrier Reef|Mass bleaching events have become more frequent as oceans warm.
+3|Geoengineering: hacking the climate|Some scientists propose reflecting sunlight to cool the planet. Should we?
+2|Why India's tiger numbers rose|India's official tiger estimate rose from 1,411 in 2006 to 3,682 in 2022, more than doubling.
+2|Fast fashion's environmental cost|The fashion industry is a major water user and source of textile waste.
+1|The ozone hole: an environmental success story|The Montreal Protocol is one of the few global environmental treaties that clearly worked.`,
 odd:`1|The dancing plague of 1518|Hundreds of people in Strasbourg danced for days, and some may have died.
 1|The Voynich manuscript|An illustrated book in a script nobody has ever read.
 1|The Great Emu War|When the Australian army fought birds and lost.
@@ -236,7 +415,121 @@ odd:`1|The dancing plague of 1518|Hundreds of people in Strasbourg danced for da
 1|The Tunguska event|An explosion in 1908 that flattened 80 million trees.
 1|Tulip mania|Was the first famous bubble really a bubble?
 1|Phineas Gage and the iron rod|A railway foreman survived a spike through his skull and changed neuroscience.
-1|The Svalbard Global Seed Vault|A backup of the world's crops buried in Arctic permafrost.`
+1|The Svalbard Global Seed Vault|A backup of the world's crops buried in Arctic permafrost.
+2|The Mary Celeste|A ship found sailing with no one aboard in 1872 has fuelled theories ever since.
+1|The Cottingley Fairies|Two girls fooled many people, including Arthur Conan Doyle, with photos of fairies.
+2|The Taos Hum and mysterious sounds|Some residents of Taos, New Mexico, report a low hum others cannot hear.
+2|The Baghdad Battery|An ancient clay jar has been claimed as a battery. What was it really?
+1|Why there's a town called Boring that is twinned with Dull|Boring in Oregon and Dull in Scotland became twin towns in 2012.
+3|The Antikythera mechanism|A Greek device from over 2,000 years ago predicted eclipses with bronze gears.
+2|The Kerala red rain|In 2001 parts of Kerala saw rain coloured red, and scientists argued over why.
+2|D. B. Cooper and the only unsolved US airline hijacking|In 1971 a man parachuted from a plane with 200,000 dollars and vanished.
+2|The Dyatlov Pass incident|Nine hikers died in the Ural Mountains in 1959, and the explanations kept changing.`,
+math:`1|Why zero was a revolutionary idea|Brahmagupta wrote rules for calculating with zero in 628 CE.
+2|The Monty Hall problem and why intuition fails|When a famous columnist explained it correctly in 1990, thousands of readers wrote in to say she was wrong.
+2|Ramanujan: the man who knew infinity|A clerk in Madras sent theorems to a Cambridge mathematician, who said they must be true because no one could invent them.
+2|What is infinity, and are some infinities bigger?|Georg Cantor proved there are more real numbers than whole numbers, and some people hated him for it.
+3|Gödel's incompleteness theorems|Gödel proved that any consistent system rich enough for arithmetic contains true statements it cannot prove.
+1|The golden ratio: beauty or myth?|Claims that the golden ratio is everywhere in art and nature are mostly exaggerated.
+2|How statistics can lie|Simpson's paradox shows a trend can reverse when data are combined.
+2|The birthday paradox|In a room of 23 people, there's a better than even chance two share a birthday.
+3|The Riemann hypothesis and the million-dollar problems|A question about prime numbers from 1859 still carries a 1 million dollar prize.
+2|Game theory and the prisoner's dilemma|Two people acting rationally can both end up worse off.
+1|Vedic mathematics: tricks or tradition?|A 1965 book of fast mental arithmetic tricks was branded Vedic, though scholars dispute its link to the Vedas.
+2|Fermat's Last Theorem and the 358-year hunt|Fermat claimed a proof that didn't fit in the margin, and Andrew Wiles finally proved it in the 1990s.
+2|Why prime numbers keep the internet secure|Much online security rested on the difficulty of factoring huge numbers, though elliptic curves now do much of the work.
+1|The Konigsberg bridges and the birth of graph theory|Euler showed in 1736 that no walk could cross each of the city's seven bridges exactly once.
+3|Chaos theory and the butterfly effect|Edward Lorenz found that rounding a number slightly changed his weather simulation completely.`,
+eng:`1|How do aeroplanes stay in the air?|The school explanation of lift, where air over the top must rejoin air underneath, is wrong; the real story is subtler.
+2|How the Chenab bridge was built|The world's highest railway arch bridge stands about 359 m above the Chenab river in Jammu and Kashmir.
+2|Why skyscrapers don't fall over in the wind|Taipei 101 has a 660-tonne steel ball that swings to counter the building's sway.
+1|How a refrigerator moves heat|A fridge doesn't make cold, it pumps heat out of the box.
+2|The engineering of the Roman aqueducts|The aqueduct to Nîmes fell only about 12 m over 50 km, yet water flowed all the way.
+2|How lithium-ion batteries work and why they catch fire|The 2019 Nobel Prize in Chemistry went to three pioneers of the lithium-ion battery.
+3|Why bridges collapse|The Tacoma Narrows Bridge twisted itself apart in 1940 in winds of only about 40 mph, all caught on film.
+1|How a stepwell works|Stepwells let people in dry regions reach water as the water table rose and fell with the seasons.
+2|How mobile networks pass you from tower to tower|Your phone hands over between cell towers many times on a single journey.
+2|The Panama Canal's locks|Ships are lifted about 26 m above sea level using water fed from an artificial lake.
+3|How nuclear reactors work, and how they fail|Chernobyl and Fukushima failed for very different reasons.
+2|Why concrete is the most used building material|Concrete is the most used material on earth after water, and cement is a major source of CO2.
+1|How a mechanical watch keeps time|A balance wheel ticks back and forth several times a second, without batteries.
+2|The engineering of the Konkan Railway|The Konkan Railway runs through about 90 tunnels and over 2,000 bridges along India's west coast.
+2|How 3D printing builds things layer by layer|3D printers now print houses, rocket engines and replacement joints.`,
+media:`2|How news became a business of attention|Online news is shaped by clicks, which changes what gets covered and how.
+1|Hicky's Bengal Gazette and the birth of the Indian press|India's first newspaper, launched in 1780, was shut down within two years after attacking the Governor-General.
+2|Fact-checking and its limits|Fact-checks often reach fewer people than the claims they correct.
+2|Why trust in the media is falling|Surveys show trust in news has fallen in many countries, but not everywhere equally.
+3|Who owns the news?|A handful of companies control a large share of media in many countries.
+2|Doordarshan and the TV that united India|The Ramayana serial in 1987 emptied streets across India on Sunday mornings.
+1|How a photo becomes news|Editors choose a handful of images from thousands, and that shapes what we remember.
+2|The rise of podcasts|Podcasts went from niche to mainstream after Serial in 2014.
+2|Propaganda versus persuasion|Where does advertising end and propaganda begin?
+3|Investigative journalism that changed history|Reporting by the Washington Post and others on Watergate helped drive Richard Nixon to resign in 1974.
+2|Why headlines are written the way they are|Headline writers use tricks to make you click, and some cross into misleading.
+1|Radio in rural India|All India Radio once reached almost the entire country, and community radio still matters.
+2|Satire as news: from Punch to The Onion|Satire can inform as well as mock, and some people mistake it for real news.
+2|Press freedom around the world|Press freedom indices rank countries by how freely journalists can work.
+2|The 24-hour news cycle|Rolling news began with CNN in 1980 and changed what counts as news.`,
+city:`2|Why some cities are walkable and others aren't|Walkability depends on design choices made decades ago.
+1|How Mumbai's dabbawalas deliver lunch|Around 5,000 dabbawalas deliver about 200,000 lunchboxes a day with very few errors.
+2|The slum question: Dharavi and urban informality|Dharavi is a large informal settlement in Mumbai, home to dense housing and many small businesses such as leather, pottery and recycling.
+2|Why cities have traffic jams|Building more roads often brings more traffic, a pattern called induced demand.
+3|Gentrification: who benefits?|Neighbourhoods change, rents rise and long-time residents are pushed out.
+2|Navi Mumbai and the planned city that took decades to fill|Planned in the 1970s to take pressure off Mumbai, it took decades to attract the people it was built for.
+2|The fifteen-minute city|Paris promoted the idea of having daily needs within 15 minutes on foot or by bike.
+2|How metros transform cities|Delhi's metro changed how millions commute and where they choose to live.
+2|Why some cities have no skyscrapers|Paris and Washington DC limit building heights for historic and aesthetic reasons.
+3|Smart cities: promise and reality|India's Smart Cities Mission funded 100 cities. What changed?
+1|The history of the public park|Public parks were once radical, opening green space to everyone.
+2|Urban heat islands|Cities can be several degrees hotter than the countryside around them.
+2|The rise of megacities|In 2025 the UN named Jakarta the world's largest city, pushing Tokyo to third, using a new way of measuring cities.
+2|How Singapore solved housing|Most Singaporeans live in public housing built by the state.
+1|Why old cities have winding streets|Many old street patterns grew organically, while grids were laid out by planners, though some medieval towns were also deliberately planned.`,
+myth:`2|The Ramayana's many versions|There are hundreds of tellings of the Ramayana across Asia, each with differences.
+1|Greek myths that shaped English words|Words such as panic, echo and tantalise come from Greek mythology.
+2|Why every culture has a flood myth|Stories of a great flood appear from Mesopotamia to India to the Americas.
+3|The historical Buddha|Scholars debate what can be known about the life of Siddhartha Gautama.
+2|Norse mythology and its modern revival|Thor and Odin went from Viking belief to Marvel blockbusters.
+2|Sufism and the music of devotion|Sufi poets such as Rumi and qawwali singers made mystical love popular.
+1|The Hero's Journey: one story told a thousand ways|Joseph Campbell's monomyth influenced Star Wars and much of Hollywood.
+2|Zoroastrianism and the Parsis|One of the world's oldest religions survives with a small community in India.
+3|Why religions have dietary rules|From halal to kosher to Jain diets, religions shape what people eat.
+2|The Mahabharata's Karna and the tragic hero|Karna is loyal, generous and doomed, and many readers find him the most human character.
+2|Egyptian gods and the afterlife|Ancient Egyptians believed the heart was weighed against a feather after death.
+1|Folk tales: the Jataka and Panchatantra|Indian animal fables travelled to Persia, Arabia and Europe.
+2|Sikhism and the idea of langar|Sikh gurdwaras serve free meals to anyone, the Golden Temple to tens of thousands a day.
+2|Why we believe in ghosts|Ghost beliefs persist across cultures, even among people who are not religious.
+3|The Dead Sea Scrolls|Ancient Jewish texts found in caves in the 1940s changed biblical scholarship.`,
+fashion:`2|How jeans became the world's uniform|Denim went from miners' workwear to a global symbol of rebellion and then comfort.
+1|The saree: one garment, a hundred drapes|India has many regional ways of draping a saree.
+2|Why fashion repeats itself|Trends often return after a generation or so, though the twenty-year rule is a rule of thumb, not a law.
+2|Khadi: the fabric of a freedom struggle|Gandhi made hand-spun khadi a symbol of self-reliance.
+3|The economics of a luxury handbag|Luxury brands sometimes destroyed unsold goods to protect exclusivity.
+2|Sneaker culture and resale|Limited-edition sneakers can resell for many times their retail price.
+1|Why men stopped wearing heels|High heels were worn by European men in the 1600s, Louis XIV among them, before becoming mainly a women's fashion.
+2|Sabyasachi and Indian bridal couture|Indian bridal wear became one of the biggest segments of the fashion market.
+2|Coco Chanel and the little black dress|Chanel helped turn black from a colour of mourning into everyday elegance.
+3|The garment workers behind cheap clothes|The Rana Plaza collapse in Bangladesh in 2013 killed more than 1,100 people.
+2|How colour trends are decided|Pantone names a colour of the year every December, but who actually decides colour trends is disputed.
+1|The history of the turban|Turbans carry religious, regional and social meaning across South Asia and beyond.
+2|Uniforms and the psychology of dress|Clothes shape how others judge us, and possibly how we think, though the research on the second point is disputed.
+2|Thrift, vintage and the second-hand boom|Second-hand clothing is a fast-growing part of fashion resale, and much of the world's discarded clothing is exported.
+2|Why the tie survived|The necktie traces back to Croatian soldiers in the 1600s, and the word cravat may come from Croat.`,
+vgame:`2|How Nintendo saved video games|After the 1983 crash, Nintendo's NES revived the home console market.
+1|Why Tetris is so addictive|A Soviet programmer created Tetris in 1984, and it became one of the best-selling games ever.
+2|Esports goes mainstream|Esports tournaments now fill stadiums and offer multimillion-dollar prize pools.
+2|The economics of free-to-play games|Many free games make most of their money from a small share of players.
+3|Do violent video games cause violence?|Research finds small short-term links to aggression but no clear evidence that violent games cause real-world violence.
+2|Minecraft and the power of sandbox play|Minecraft became one of the best-selling video games of all time.
+1|The story of Pac-Man|Pac-Man was designed to appeal to more than young men, and its creator was inspired by a pizza with a slice missing.
+2|Indian gaming: from Ludo King to BGMI|India's mobile gaming boom made it one of the world's biggest gaming markets by players.
+3|Loot boxes and the gambling debate|Some countries have treated paid loot boxes as gambling.
+2|Why video game music is so memorable|Game composers had to make tunes that stayed pleasant across hours of looping.
+2|Speedrunning: breaking games for fun|Speedrunners find glitches to finish games in minutes, and raise money for charity.
+1|How Pokémon became the biggest media franchise|Pokémon began as a Game Boy game in 1996 and grew into a global empire.
+2|Games as art: the debate|Film critic Roger Ebert argued games could never be art, and players disagreed.
+2|How game designers keep you playing|Reward schedules borrowed from psychology keep players coming back.
+3|The ethics of crunch in game development|Game studios are known for long unpaid overtime before release.`
 };
 const norm=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'');
 const slug=s=>norm(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,64).replace(/-+$/,'')||'topic';
@@ -423,8 +716,19 @@ function offlinePack(t){const q=t.title.replace(/\?$/,'');return {offline:true,w
  objectives:['Explain the idea in two minutes without notes','Give one concrete example and one counter-argument','State your own view and what would change it'],
  searches:[{q:q,where:'google'},{q:q+' explained',where:'youtube'},{q:q+' criticism',where:'google'},{q:q+' history',where:'google'}],
  terms:[],sources:['An encyclopaedia overview for the timeline and key names','A long-form explainer from a reputable newspaper or magazine','A lecture or talk by a recognised academic in the field'],contemporary:false,dateNote:''}}
+/* Library packs: every catalogue topic ships with researched, checked content in /packs/<id>.json.
+   They load in milliseconds, are cached for offline use and need no AI. */
+const PACKS={};
+async function libPack(id){if(id in PACKS)return PACKS[id];if(!validId(id))return null;
+ try{const x=await fetch('/packs/'+id+'.json',{credentials:'omit'});PACKS[id]=x.ok?await x.json():null}catch(e){return null}return PACKS[id]}
+function applyLibrary(r,p){if(!p||!S.records[r.id])return false;
+ const pk=cleanPack(p,r.topic,'library');if(!pk.offline)r.pack=pk;
+ const tg=cleanTags(p.tags);if(tg.length)r.tags=tg;if(Array.isArray(p.patterns))r.patAI=p.patterns.filter(x=>PAT[x]).slice(0,3);
+ r.facts=strs(p.facts,3,240);if(p.wiki)r.topic.wiki=str(p.wiki,120);
+ if(Array.isArray(p.materials)&&p.overview&&!packDone(r))applyPack(r,p,{by:'OMNIVORE library',library:true,at:p.at});else persistRec(r);return true}
 async function genPack(r,force){
- if(!r.pack&&r.topic.batchId){genBusy.add(r.id);const bp=await fetchBrief(r.topic);genBusy.delete(r.id);if(bp)r.pack=bp}
+ const lib=await libPack(r.id);if(lib&&applyLibrary(r,lib)&&!force){prepTopic(r,true);render();return}
+ if(r.topic.batchId&&(!r.pack||!CATALOG.briefs[r.topic.batchId])){genBusy.add(r.id);const bp=await fetchBrief(r.topic);genBusy.delete(r.id);if(bp&&!r.pack)r.pack=bp}
  if(r.topic.batchId&&!packDone(r)){const raw=CATALOG.briefs[r.topic.batchId]&&CATALOG.briefs[r.topic.batchId][r.id];if(raw&&Array.isArray(raw.materials)&&raw.overview)applyPack(r,raw,{by:'OMNIVORE library',library:true,at:(CATALOG.batches[r.topic.batchId]||{}).createdAt})}
  if(!r.pack)r.pack=offlinePack(r.topic);
  if(force&&ST.ai){r.research=null;UI.landed=null;runDeep(r,true)}
@@ -813,19 +1117,6 @@ function baseMaterials(r){const w=r.wiki,q=r.topic.title.replace(/\?$/,''),M=pla
  return out}
 
 /* Prompts: a fast outline, then a researched plan */
-function quickPrompt(r){const t=r.topic;return `Fast first outline for a self-study session. Be accurate; if unsure, say less. No preamble.
-Topic: "${t.title}"
-Category: ${CAT[t.cat]}. Difficulty: ${DIFF[t.diff]}. Context: ${t.hook}
-${lensLine()}
-Reply with only JSON:
-{"gist":"2 sentences: what this is and why it matters",
-"tags":["3 to 5 precise concepts, people, places or terms that define this topic, 1 to 3 words each, as they would appear as encyclopedia article titles; never generic words such as idea, state, power, history"],
-"outline":[{"h":"short heading","points":["2 short points"]}],
-"questions":["4 research questions; one asks for the strongest counter-argument; one asks for a concrete case"],
-"terms":[{"term":"...","hint":"a direction in at most 10 words"}],
-"patterns":["1 to 3 ids from this list that best describe the topic's underlying structure: ${PATTERNS.map(p=>p[0]+' ('+p[1]+')').join(', ')}"],
-"minutes":60}
-outline has 4 sections in this order: background, the core idea, the debate, why it matters now. minutes is 30, 60, 90 or 120: the time a curious adult needs for a solid first understanding.`}
 function deepPrompt(r,live){const t=r.topic,M=planMin(r),q=x=>Math.round(M*x);return `${live?'Use web search.':'Work from what you know; do not invent anything. Only include a link if you are confident that exact page exists (for example the Wikipedia article, an official site, a well-known publication, or a YouTube video you know well); every link will be checked and dead ones dropped.'} Build a ${M}-minute self-study plan and overview on this topic for a curious adult who wants to understand it well enough to discuss it with a well-read friend.
 Topic: "${t.title}"
 Category: ${CAT[t.cat]}. Difficulty: ${DIFF[t.diff]}. Context: ${t.hook}
@@ -877,15 +1168,6 @@ async function askTier(prompt,tier,mode,signal){if(!ST.ai)throw new AIError('una
    throw e}}}
  throw last}
 function cleanTags(a){return strs(a,5,40).map(x=>x.replace(/^#/,'')).filter(x=>!/^(idea|state|power|history|society|people|world|theory|concept|topic)$/i.test(x)).slice(0,5)}
-function applyQuick(r,v){if(!v||typeof v!=='object')return;
- r.quick={gist:str(v.gist,500),outline:(Array.isArray(v.outline)?v.outline:[]).map(o=>({h:str(o&&o.h,80),points:strs(o&&o.points,3,200)})).filter(o=>o.h).slice(0,5),at:now()};
- const tg=cleanTags(v.tags);if(tg.length&&!(r.research&&r.research.state==='done'))r.tags=tg;
- if(Array.isArray(v.patterns))r.patAI=v.patterns.filter(p=>PAT[p]).slice(0,3);
- if((!r.plan||!r.plan.user)&&PLAN_OPTS.includes(+v.minutes)&&!(r.timer&&r.timer.acc))r.plan={minutes:+v.minutes,auto:true};
- if(!r.pack||r.pack.offline){const p=cleanPack({why:v.gist,questions:v.questions,terms:v.terms,objectives:[],searches:[]},r.topic,'ai');if(!p.offline){p.quick=true;p.searches=(r.pack&&r.pack.searches)||offlinePack(r.topic).searches;r.pack=p}}
- persistRec(r)}
-function runQuick(r){const k=rs(r.id);if(k.quick||r.quick||!ST.ai)return k.quick||Promise.resolve();
- k.quick=(async()=>{try{const out=await askTier(quickPrompt(r),'fast','quick');applyQuick(r,parseJSON(typeof out==='string'?out:out.text))}catch(e){k.qerr=e}finally{refreshTopic(r)}})();return k.quick}
 function cleanOverview(o){o=o&&typeof o==='object'?o:{};return {summary:str(o.summary,1600),know:strs(o.know,9,320),
  timeline:(Array.isArray(o.timeline)?o.timeline:[]).map(x=>({when:str(x&&x.when,40),what:str(x&&x.what,220)})).filter(x=>x.what).slice(0,10),
  debates:(Array.isArray(o.debates)?o.debates:[]).map(x=>({view:str(x&&x.view,120),case:str(x&&x.case,320)})).filter(x=>x.view).slice(0,5),
@@ -895,7 +1177,7 @@ async function checkLinks(urls){if(!urls.length)return {};const res=await api('P
 function fitPlan(mats,M){const order=m=>PHKEY.indexOf(m.phase);mats.sort((a,b)=>order(a)-order(b));const cap=M*.95;let tot=0;const out=[];
  for(const m of mats){if(tot+m.minutes>cap&&out.filter(x=>x.phase===m.phase).length)continue;out.push(m);tot+=m.minutes}return out}
 async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep;if(r.research&&r.research.state==='done'&&!force)return;
- k.ctl=new AbortController();k.step='search';k.start=now();k.found=0;k.kept=0;r.research={state:'running',at:now()};refreshTopic(r);
+ k.ctl=new AbortController();k.step='search';k.start=now();k.found=0;k.kept=0;k.wasLib=!!(r.research&&r.research.library);if(!k.wasLib)r.research={state:'running',at:now()};refreshTopic(r);
  k.deep=(async()=>{try{
   const live=!!aiCfg().search;k.live=live;
   const res=await Promise.race([askTier(deepPrompt(r,live),'main',live?'search':'quick',k.ctl.signal),wait(live?120000:45000).then(()=>{k.ctl.abort();throw new AIError('timeout','The AI took too long, so the library plan stays in place.')})]);const txt=typeof res==='string'?res:res.text;const v=parseJSON(txt);
@@ -908,11 +1190,14 @@ async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep
   else mats=mats.map(m=>Object.assign(m,{ok:'unchecked'}));
   k.kept=mats.length;
   if(mats.length<3&&r.wiki)mats=mats.concat(baseMaterials(r).filter(b=>b.src==='wiki'&&!mats.some(m=>m.url===b.url)));
-  r.materials=fitPlan(mats,planMin(r));r.overview=cleanOverview(v.overview);r.overview.at=now();r.overview.by=aiName();
+  const wasLib=k.wasLib;
+  if(wasLib){const have=new Set(r.materials.map(m=>m.url));const add=mats.filter(m=>!have.has(m.url)).map(m=>Object.assign(m,{ai:true}));r.materials=r.materials.concat(add);r.aiExtra={overview:cleanOverview(v.overview),at:now(),by:aiName(),added:add.length}}
+  else{r.materials=fitPlan(mats,planMin(r));r.overview=cleanOverview(v.overview);r.overview.at=now();r.overview.by=aiName()}
   const tg=cleanTags(v.tags);if(tg.length)r.tags=tg;if(Array.isArray(v.patterns)&&v.patterns.length)r.patAI=v.patterns.filter(p=>PAT[p]).slice(0,3);
   if(!r.pack||r.pack.offline||r.pack.quick||r.pack.by==='ai'||r.pack.by==='claude'){const p=cleanPack(Object.assign({why:(r.quick&&r.quick.gist)||(r.pack&&r.pack.why)},v,{searches:(r.pack&&r.pack.searches)||[],sources:[]}),r.topic,'ai');if(!p.offline)r.pack=p}
+  if(wasLib){r.research=Object.assign({},r.research||{},{state:'done',aiAt:now()});persistRec(r);landed(r);return}
   k.tries=0;r.research={state:'done',at:now(),by:aiName(),found:k.found,kept:k.kept,checked:!!by,searched:!!res.searched,model:res.model||''};persistRec(r);sharePack(r);landed(r)}
- catch(e){k.err=e;if(!(e&&e.code==='cancelled'))r.research={state:'error',at:now(),msg:aiMsg(e)};refreshTopic(r)}
+ catch(e){k.err=e;if(e&&e.code==='cancelled'){}else if(k.wasLib)toast(aiMsg(e));else r.research={state:'error',at:now(),msg:aiMsg(e)};refreshTopic(r)}
  finally{k.deep=null;k.step=null;refreshTopic(r)}})();return k.deep}
 /* Shared research: once anyone has researched a topic, everyone opens the checked plan instantly. */
 const ago=t=>{const d=Math.round((now()-(t||now()))/DAY);return d<1?'today':d<2?'yesterday':d<30?d+' days ago':'a while ago'};
@@ -922,16 +1207,18 @@ async function loadShared(r){if(packDone(r))return true;let j;try{const x=await 
  applyPack(r,p,{by:p.by||'AI',shared:true,at:p.at});return true}
 function applyPack(r,p,meta){const mats=cleanMaterials(p.materials).map((m,i)=>Object.assign(m,{ok:p.materials[i]&&p.materials[i].ok===true?true:'maybe'}));if(mats.length<2)return;
  r.materials=fitPlan(mats,planMin(r));r.overview=cleanOverview(p.overview||{});r.overview.at=meta.at||now();r.overview.by=meta.by;const tg=cleanTags(p.tags);if(tg.length)r.tags=tg;
- r.research={state:'done',at:meta.at||now(),by:meta.by,found:mats.length,kept:mats.length,checked:true,searched:!!p.searched,shared:!!meta.shared,library:!!meta.library};persistRec(r);verifyPack(r);if(S.activeId===r.id&&taken(r))setTimeout(()=>landed(r),0);else refreshTopic(r)}
+ r.research={state:'done',at:meta.at||now(),by:meta.by,found:mats.length,kept:mats.length,checked:true,searched:!!p.searched,shared:!!meta.shared,library:!!meta.library};persistRec(r);verifyPack(r);if(!meta.library&&S.activeId===r.id&&taken(r))setTimeout(()=>landed(r),0);else refreshTopic(r)}
 async function verifyPack(r){const todo=(r.materials||[]).filter(m=>!m.search&&m.ok!==true);if(!todo.length)return;const by=await checkLinks(todo.map(m=>m.url));if(!by||!S.records[r.id])return;
  r.materials=r.materials.filter(m=>{const c=by[m.url];if(!c||m.search)return true;if(c.ok===false)return false;m.ok=c.ok===true?true:'maybe';if(c.kind==='video'&&c.minutes)m.minutes=Math.min(120,c.minutes);return true});persistRec(r);refreshTopic(r)}
 function sharePack(r){if(!ACC.on||!r.materials||r.materials.length<2)return;const pack={materials:r.materials.filter(m=>!m.search).map(m=>({kind:m.kind,title:m.title,url:m.url,site:m.site,minutes:m.minutes,phase:m.phase,why:m.why,covers:m.covers,ok:m.ok===true,paywall:!!m.paywall})),overview:r.overview,tags:r.tags,by:aiName(),searched:!!(r.research&&r.research.searched)};
  fetch('/api/packs',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Omni':'1'},body:JSON.stringify({id:r.id,pack})}).catch(()=>{})}
 /** Everything a topic needs, started as early as possible: on reveal (prefetch) and on take. */
 function prepTopic(r,full){
- clearTimeout(UI.dwellT);if(!full&&ST.ai&&!r.quick){UI.dwellT=setTimeout(()=>{if(UI.shownId===r.id&&S.records[r.id]&&S.records[r.id].state==='presented')runQuick(r)},2500)}
- wikiFor(r.topic).then(w=>{if(!w||!S.records[r.id])return;r.wiki=w;if(!(r.tags||[]).length)r.tags=wikiTags(w);if(!(r.materials||[]).length)r.materials=baseMaterials(r);persistRec(r);refreshTopic(r)});
- if(full&&!packDone(r)){const k=rs(r.id);if(k.prep)return;k.prep=loadShared(r).then(ok=>{k.prep=null;if(!ok&&ST.ai&&!packDone(r))runDeep(r)})}}
+ if(!full){libPack(r.id).then(p=>{if(!S.records[r.id]||(r.tags||[]).length)return;const tg=p?cleanTags(p.tags):[];if(tg.length){r.tags=tg;refreshTopic(r)}else wikiFor(r.topic).then(w=>{if(w&&S.records[r.id]&&!(r.tags||[]).length){r.wiki=w;r.tags=wikiTags(w);refreshTopic(r)}})});return}
+ libPack(r.id).then(p=>{
+  if(p){applyLibrary(r,p);return}
+  wikiFor(r.topic).then(w=>{if(!w||!S.records[r.id])return;r.wiki=w;if(!(r.tags||[]).length)r.tags=wikiTags(w);if(!(r.materials||[]).length)r.materials=baseMaterials(r);persistRec(r);refreshTopic(r)});
+  if(!packDone(r)){const k=rs(r.id);if(k.prep)return;k.prep=loadShared(r).then(ok=>{k.prep=null;if(!ok&&ST.ai&&!packDone(r))runDeep(r)})}})}
 function landed(r){UI.landed=r.id;UI.fresh=new Set(['sources','overview']);clearTimeout(UI.landT);UI.landT=setTimeout(()=>{if(UI.landed===r.id){UI.landed=null;UI.fresh=null;const el=$('#rail');if(el){el.classList.add('out');setTimeout(()=>updateRail(r),400)}}},14000);
  if(route()==='session'&&S.activeId===r.id)render();
  else toast(`${aiName()} finished researching “${r.topic.title.slice(0,50)}”. ${r.research.kept} sources checked and ready.`)}
@@ -954,7 +1241,7 @@ function overLine(m,M){if(m<M)return '';const x=m/M;
  if(x>=2)return `Double your plan. When it clicks, it clicks. Write the one-line version now, while it’s vivid.`;
  if(x>=1.5)return `${Math.round(m)} minutes in. Time blindness or genuine interest? Either way, note the best bit before it slips.`;
  return `That’s your ${M} minutes. Wrap up, or ride it a little longer. Both are allowed.`}
-function heroLine(){const h=new Date().getHours(),gap=UI.gapDays||0;
+function heroLine(){const dm=dayMoment();if(dm&&Math.random()<.5)return dm;const h=new Date().getHours(),gap=UI.gapDays||0;
  if(gap>=7&&recs().length)return 'Welcome back. No streak to mourn, no backlog to clear. Pick up anything.';
  if(h<5)return `It’s ${h===0?'midnight':h+'am'}. Prime rabbit-hole hours. The brief will still be here at breakfast.`;
  if(h<10)return 'Morning brain is a different animal. A good time for the demanding ones.';
@@ -967,6 +1254,7 @@ const TRAITS=[
  ['special','Special interest','Eight topics in one subject.','{cat} has become your thing. Every circle needs the person who knows a lot about one thing.'],
  ['wide','Wide angle','Ten subjects inside two weeks.','Ten subjects in two weeks. Generalists connect what specialists can’t.'],
  ['hyper','Hyperfocus','A session that ran past twice its plan.','Twice your planned time. When it clicks, it clicks.'],
+ ['konami','Old school','Entered a cheat code from 1986.','Up, up, down, down. Some knowledge never leaves.'],
  ['night','Night shift','Started a topic between midnight and 5am.','Some ideas only turn up after midnight. This was one.'],
  ['tabs','Tab collector','Opened six sources on one topic.','Six sources on one topic. That’s not a mess, that’s a reading list.'],
  ['picky','Picky, in a good way','Passed five topics, then took one.','Five passes, then a yes. Interest can’t be forced, only found.'],
@@ -1007,13 +1295,14 @@ function railHTML(r){const k=RS[r.id]||{};
  return '<div id="rail" hidden></div>'}
 setInterval(()=>{if(route()!=='session')return;const r=S.records[S.activeId];if(!r)return;const k=RS[r.id];if(k&&k.deep){if(Math.random()<.12)k.line=null;updateRail(r)}},1000);
 function matHTML(r,m){const lg=(r.diary||[]).some(d=>d.mid===m.id);const [verb]=KIND[m.kind]||KIND.read;
- return `<li class="mat k-${m.kind}${m.search?' srch-m':''}"><a class="mat-main" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" data-act="matopen" data-mid="${esc(m.id)}"><span class="mat-ic">${kic(m.kind)}</span><span class="mat-t"><b>${esc(m.title)}</b><span>${esc(m.site||'')}${m.site?', ':''}${m.search?'search':verb.toLowerCase()} ${m.minutes} min${m.ok==='maybe'?', link not verified':''}${m.ok==='unchecked'?', unchecked':''}${m.paywall?', may be paywalled':''}</span></span></a>
+ return `<li class="mat k-${m.kind}${m.search?' srch-m':''}"><a class="mat-main" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" data-act="matopen" data-mid="${esc(m.id)}"><span class="mat-ic">${kic(m.kind)}</span><span class="mat-t"><b>${esc(m.title)}</b><span>${esc(m.site||'')}${m.site?', ':''}${m.search?'search':verb.toLowerCase()} ${m.minutes} min${m.ai?', added by your AI':''}${m.ok==='maybe'?', link not verified':''}${m.ok==='unchecked'?', unchecked':''}${m.paywall?', may be paywalled':''}</span></span></a>
  ${m.why?`<p class="mat-why">${esc(m.why)}</p>`:''}${m.search?'':`<div class="mat-acts"><button class="btn sm ${lg?'on':''}" data-act="matdone" data-mid="${esc(m.id)}" aria-pressed="${lg}">${icon('check')}${lg?'Logged':'Done'}</button><button class="btn sm ghost" data-act="matlog" data-mid="${esc(m.id)}">Log with notes</button></div>`}</li>`}
 function sourcesHTML(r){const mats=r.materials||[],P=phasesFor(r),k=RS[r.id]||{},fresh=UI.fresh&&UI.fresh.has('sources')&&UI.landed===r.id;
  const blocks=PHKEY.map((key,i)=>{const list=mats.filter(m=>m.phase===key),mins=list.reduce((a,m)=>a+m.minutes,0);
   return `<li class="blk"><div class="blk-h"><span class="blk-n">${P[i][0]}–${P[i][1]} min</span><b>${P[i][2]}</b><span class="mute">${esc(P[i][3])}${mins?`, about ${mins} min of material`:''}</span></div>${list.length?`<ul class="mats">${list.map(m=>matHTML(r,m)).join('')}</ul>`:key==='consolidate'?`<p class="blk-own">Your own notes: the three things you’d tell a friend, and what would change your mind.</p>`:k.deep?'<p class="blk-own loading">Finding something good for this part…</p>':''}</li>`}).join('');
  return `<section class="${fresh?'fresh':''}"><h2>Your ${planMin(r)}-minute plan</h2>${!ST.ai?aiNudge('brief'):''}<ol class="blocks">${blocks}</ol>
- ${r.research&&r.research.state==='done'&&r.research.checked?`<p class="mute small">Links were opened and checked when this plan was made${mats.some(m=>m.kind==='watch'&&m.ok===true)?'; video lengths are exact':''}. Check publication dates against the events they describe.</p>`:''}</section>
+ ${r.research&&r.research.library?`<p class="mute small libnote">Researched for OMNIVORE: each source chosen for this topic, every link opened and checked${mats.some(m=>m.kind==='watch'&&m.ok===true)?', video lengths exact':''}. Check publication dates against the events they describe.</p>`:r.research&&r.research.state==='done'&&r.research.checked?`<p class="mute small">Links were opened and checked when this plan was made${mats.some(m=>m.kind==='watch'&&m.ok===true)?'; video lengths are exact':''}. Check publication dates against the events they describe.</p>`:''}
+ ${ST.ai&&r.research&&r.research.library?`<div class="deeper"><div><b>Want more?</b><span>${r.aiExtra?`${esc(r.aiExtra.by)} added ${r.aiExtra.added} source${r.aiExtra.added===1?'':'s'}, marked below.`:`Ask ${esc(aiName())} for extra sources and a second opinion. One request, a few seconds; your plan stays as it is.`}</span></div><button class="btn sm" data-act="deepgo" ${RS[r.id]&&RS[r.id].deep?'disabled':''}>${RS[r.id]&&RS[r.id].deep?'Asking…':r.aiExtra?'Ask again':'Go deeper with AI'}</button></div>`:''}</section>
  <section><h2>Your research mission</h2><ol class="qs">${(r.pack&&r.pack.questions||[]).map(q=>`<li>${esc(q)}</li>`).join('')}</ol></section>
  ${(r.pack&&r.pack.terms||[]).length?`<section><h2>Terms to get clear on</h2><dl class="terms">${r.pack.terms.map(x=>`<dt>${esc(x.term)}</dt><dd>${esc(x.hint)}</dd>`).join('')}</dl></section>`:''}
  ${(r.pack&&r.pack.objectives||[]).length?`<section><h2>By the end you should be able to</h2><ul class="plain">${r.pack.objectives.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></section>`:''}
@@ -1027,7 +1316,8 @@ function overviewHTML(r){const o=r.overview,q=r.quick,w=r.wiki,k=RS[r.id]||{},fr
   ${o.debates.length?`<h2>Where people disagree</h2><div class="deb">${o.debates.map(x=>`<div><b>${esc(x.view)}</b><p>${esc(x.case)}</p></div>`).join('')}</div>`:''}
   ${o.terms.length?`<h2>Key terms</h2><dl class="terms">${o.terms.map(x=>`<dt>${esc(x.term)}</dt><dd>${esc(x.meaning)}</dd>`).join('')}</dl>`:''}
   ${(r.materials||[]).some(m=>m.covers)?`<h2>What each source says</h2><ul class="covers">${r.materials.filter(m=>m.covers).map(m=>`<li><span class="mat-ic">${kic(m.kind)}</span><span><a href="${esc(m.url)}" target="_blank" rel="noopener noreferrer">${esc(m.title)}</a><span>${esc(m.covers)}</span></span></li>`).join('')}</ul>`:''}
-  <p class="mute small">Written by ${esc(o.by||aiName())} from the sources it found, ${esc(fdate(o.at))}. AI can be wrong: check anything you plan to repeat.</p></section>`;
+  ${r.aiExtra&&r.aiExtra.overview&&r.aiExtra.overview.summary?`<h2>${esc(r.aiExtra.by)} adds</h2><p>${esc(r.aiExtra.overview.summary)}</p>${r.aiExtra.overview.know.length?`<ul class="know">${r.aiExtra.overview.know.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`:''}`:''}
+  <p class="mute small">${o.by==='OMNIVORE library'?`Researched and written for OMNIVORE from the sources in your plan, ${esc(fdate(o.at))}. If you spot an error, note it in your research notes.`:`Written by ${esc(o.by||aiName())} from the sources it found, ${esc(fdate(o.at))}. AI can be wrong: check anything you plan to repeat.`}</p></section>`;
  const wiki=w&&w.extract?`<section><h2>From Wikipedia: ${esc(w.title)}</h2><p class="ov-sum">${esc(w.extract)}</p><p><a class="btn sm" href="${esc(w.url)}" target="_blank" rel="noopener noreferrer">${icon('external')}Read the full article</a></p><p class="mute small">Text from Wikipedia, CC BY-SA 4.0.</p></section>`:'';
  if(q&&q.outline.length)return `<section class="ov"><h2>The shape of it</h2><p class="ov-sum">${esc(q.gist)}</p><div class="outline">${q.outline.map(x=>`<div><b>${esc(x.h)}</b><ul>${x.points.map(p=>`<li>${esc(p)}</li>`).join('')}</ul></div>`).join('')}</div>
   ${k.deep?`<p class="mute small">This is the quick outline. The full overview, built from checked sources, lands here when the deep read finishes.</p>`:''}</section>${wiki}`;
@@ -1038,7 +1328,7 @@ function vSession(){const r=S.records[S.activeId];
  const t=r.topic,running=!!r.timer.run,M=planMin(r),P=phasesFor(r),v=UI.sview||'sources';
  return `<div class="sess z${zoneOf(t.cat)}"><header class="sesshero"><div class="sh-art">${motif(t,{size:'hero'})}</div><div class="wrap sh-in">
   <p class="meta">${catTag(t.cat)}${tag(DIFF[t.diff])}${stTag(status(r))}${r.revisits.length?tag('Revisit'):''}</p>
-  <h1>${esc(t.title)}</h1>${tagChips(r)}<p class="lede">${esc((r.quick&&r.quick.gist)||(r.pack&&r.pack.why)||t.hook)}</p></div></header>
+  <h1>${esc(t.title)}</h1>${tagChips(r)}<p class="lede">${esc((r.pack&&!r.pack.offline&&r.pack.why)||t.hook)}</p>${(r.facts||[]).length?`<p class="dyk"><b>Did you know?</b> <span>${esc(r.facts[Math.floor(Date.now()/36e5)%r.facts.length])}</span></p>`:''}</div></header>
  <div class="wrap">
  <div class="planbar"><span class="lab">Plan</span><div class="seg3" role="radiogroup" aria-label="Session length">${PLAN_OPTS.map(n=>`<button type="button" role="radio" aria-checked="${n===M}" data-act="plan" data-v="${n}">${n} min</button>`).join('')}</div><span class="mute small">${r.plan&&r.plan.auto?'Suggested for this topic. ':''}${DIFF[t.diff]} topics usually need about ${({1:30,2:60,3:90})[t.diff]||30}.</span></div>
  <div class="clock" id="clock"><div><div class="dig"><span id="dig">${clockText(r)}</span><small> / ${M}:00</small></div><div class="digsub" id="digsub"></div></div>
@@ -1053,7 +1343,7 @@ function vSession(){const r=S.records[S.activeId];
 
 /* ---------- Ignition: the in-between screen while the outline is written ---------- */
 async function ignite(r){if(RMQ.matches)return;const t=r.topic,el=document.createElement('div');el.className='ignite z'+zoneOf(t.cat);el.setAttribute('role','status');
- el.innerHTML=`<div class="ig-art">${motif(t,{size:'hero'})}</div><div class="ig-in"><p class="ig-sub"><i class="zd zd-${zoneOf(t.cat)}"></i>${esc(CAT[t.cat])}</p><h2>${esc(t.title)}</h2><p class="ig-line">${esc(VOICE.pick(ST.ai?'quick':'deep'))}</p><span class="ig-bar"><i></i></span></div>`;
+ el.innerHTML=`<div class="ig-art">${motif(t,{size:'hero'})}</div><div class="ig-in"><p class="ig-sub"><i class="zd zd-${zoneOf(t.cat)}"></i>${esc(CAT[t.cat])}</p><h2>${esc(t.title)}</h2><p class="ig-line">${esc(Math.random()<.5?VOICE.pick('deep'):'While it opens: '+pickFact())}</p><span class="ig-bar"><i></i></span></div>`;
  document.body.appendChild(el);const t0=now();
  const ready=ST.ai?Promise.race([rs(r.id).quick||Promise.resolve(),wait(4500)]):Promise.race([wikiFor(t),wait(1400)]);
  await ready;await wait(Math.max(0,1100-(now()-t0)));el.classList.add('out');setTimeout(()=>el.remove(),420)}
@@ -1224,7 +1514,7 @@ function renderAvatar(){const b=$('#me');if(!b)return;const n=(S.profile.name||'
  b.setAttribute('aria-label',ACC.on?'Settings and account':ST.storage?'Sign in or create an account':'Settings')}
 
 /* ---------- Region names for the brain labels ---------- */
-const SHORT={phil:'Philosophy',psych:'Psychology',soc:'Society',pol:'Politics',geo:'Geopolitics',hist:'History',india:'India',econ:'Economics',biz:'Business',tech:'Technology',sci:'Science',body:'Body',sport:'Sporting culture',games:'Sport',film:'Cinema',music:'Music',lit:'Literature',art:'Art and design',photo:'Photography',food:'Food',travel:'Geography',net:'Internet culture',law:'Law and ethics',lang:'Language',eco:'Climate',odd:'Rabbit holes'};
+const SHORT={math:'Maths',eng:'Engineering',fashion:'Fashion',vgame:'Video games',media:'Media',city:'Cities',myth:'Religion and myth',phil:'Philosophy',psych:'Psychology',soc:'Society',pol:'Politics',geo:'Geopolitics',hist:'History',india:'India',econ:'Economics',biz:'Business',tech:'Technology',sci:'Science',body:'Body',sport:'Sporting culture',games:'Sport',film:'Cinema',music:'Music',lit:'Literature',art:'Art and design',photo:'Photography',food:'Food',travel:'Geography',net:'Internet culture',law:'Law and ethics',lang:'Language',eco:'Climate',odd:'Rabbit holes'};
 const REGION_NAMES=Object.fromEntries(CATS.map(([k,n])=>[k,{cat:n,region:REG[k],short:SHORT[k]||n,extra:''}]));
 
 /* ---------- Home: the brain, full screen ---------- */
@@ -1232,7 +1522,7 @@ let BRAIN=null,spinning=false;
 function brainSync(s){const un={},lt={};for(const t of unseen())un[t.cat]=(un[t.cat]||0)+1;const lit=[];
  for(const r of recs())if(r.learntAt){lt[r.topic.cat]=(lt[r.topic.cat]||0)+1;lit.push({id:r.id,cat:r.topic.cat})}
  for(const [k] of CATS)REGION_NAMES[k].extra=`${lt[k]||0} learnt, ${un[k]||0} waiting`;
- if(!BRAIN)return;BRAIN.onPick=cat=>{if(!spinning&&ST.loaded)onDraw(cat)};BRAIN.setState({explored:s.ex,lit})}
+ if(!BRAIN)return;BRAIN.onPick=cat=>{eggBrainTap();if(!spinning&&ST.loaded)onDraw(cat)};BRAIN.setState({explored:s.ex,lit})}
 const zoneOf=k=>ZONE[k]||'B';
 function heroHTML(s){const u=unseen().length,cur=currentRec();
  return `<div class="hero-in">
@@ -1389,7 +1679,7 @@ function vSettings(sub){const n=recs().length,u=unseen().length;
   <textarea rows="3" data-f="set-lens" aria-label="Perspective note">${esc(S.settings.lens)}</textarea>
   <label class="lab" for="set-low">Ask the AI for more topics when fewer than this many are waiting</label><input id="set-low" type="number" min="5" max="150" data-f="set-low" value="${S.settings.lowWater}" class="num">
   <p class="mute small">${n} topics in your history, ${u} waiting in discovery, ${CATALOG.approved.length} from ${Object.keys(CATALOG.batches).length} weekly deliveries.</p>${ST.ai?`<button class="btn sm" data-act="gen" ${refilling?'disabled':''}>${refilling?'Writing new topics…':'Get 20 new topics now'}</button>`:''}</section>
- <section class="sset"${show('data')} id="s-data"><h2>Your data</h2>
+ <section class="sset"${show('data')} id="s-data"><h2>Your data</h2>${offlineHTML()}
   <p>Download everything as a file you can open or import later. The file isn’t encrypted and leaves out your AI key.</p><div class="acts"><button class="btn" data-act="export">Download a backup</button></div>
   <label class="lab" for="imp-file">Restore from a backup</label><input id="imp-file" type="file" accept=".json,application/json"><textarea id="imp-text" rows="3" placeholder="Or paste backup JSON here"></textarea><div class="acts"><button class="btn" data-act="import" data-confirm="Replace everything with this backup?">Restore and replace</button></div>
   <h3>Erase or delete</h3>
@@ -1579,6 +1869,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'import':{const t=$('#imp-text').value.trim();if(!t){toast('Choose a file or paste backup JSON first.');break}doImport(t);break}
  case 'erase':if($('#erase-text').value.trim()==='ERASE')eraseAll();else toast('Type ERASE in the box to confirm.');break;
  case 'drawmode':drawMode();break;
+ case 'offsave':swSaveAll();render();break;
  case 'patpick':{const rr=S.records[S.activeId];if(!rr)break;const v=b.dataset.v;rr.patterns=pats(rr);rr.patterns=rr.patterns.includes(v)?rr.patterns.filter(x=>x!==v):rr.patterns.concat(v).slice(-4);UI.patOpen=true;persistRec(rr);checkPatternTraits();render();break}
  case 'patai':UI.showPatAI=b.dataset.id;render();break;
  case 'cmpopen':openSheet('cmp',{a:b.dataset.a,b:b.dataset.b,pattern:'',same:'',breaks:''});break;
@@ -1590,7 +1881,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'plan':if(r){r.plan={minutes:+b.dataset.v,user:true};persistRec(r);render()}break;
  case 'sview':UI.sview=b.dataset.v;render();break;
  case 'landedok':UI.landed=null;UI.fresh=null;render();break;
- case 'deepgo':if(r&&ST.ai){const kk=RS[r.id];if(kk){clearTimeout(kk.retryT);kk.tries=0}r.research=null;UI.landed=null;runDeep(r,true);render()}else openSheet('ai',{ctx:'brief'});break;
+ case 'deepgo':if(r&&ST.ai){const kk=RS[r.id];if(kk){clearTimeout(kk.retryT);kk.tries=0}if(!(r.research&&r.research.library))r.research=null;UI.landed=null;runDeep(r,true);render()}else openSheet('ai',{ctx:'brief'});break;
  case 'matopen':if(r){r.opened=(r.opened||0)+1;if(r.opened>=6)unlock('tabs');persistRec(r)}break;
  case 'matdone':{const m=r&&(r.materials||[]).find(x=>x.id===b.dataset.mid);if(!m)break;const ex=(r.diary||[]).find(d=>d.mid===m.id);
   if(ex){r.diary=r.diary.filter(d=>d!==ex);persistRec(r);toast('Removed from your diary.')}else{logEntry(r,m);toast(`Logged in your diary: ${m.title.slice(0,50)}. Tap “Log with notes” to rate it.`)}render();break}
@@ -1655,7 +1946,7 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
  else if(f==='codeack'&&UI.sheet){UI.sheet.data.ack=el.checked;const bt=$('[data-act=codedone]');if(bt)bt.disabled=!el.checked}
  else if(f==='set-aisearch'){aiCfg().search=el.checked;persist();render()}
  else if(f==='cmp-pick'){const rr=S.records[S.activeId];if(rr&&el.value){const v=el.value;el.value='';openSheet('cmp',{a:rr.id,b:v,pattern:'',same:'',breaks:''})}}
- else if(f==='browse-q'){UI.browse.q=el.value;UI.browse.n=40;later('bq',render,250)}
+ else if(f==='browse-q'){UI.browse.q=el.value;UI.browse.n=40;eggSearch(el.value);later('bq',render,250)}
  else if(f==='browse-cat'){UI.browse.cat=el.value;UI.browse.n=40;render()}
  else if(f==='diary-q'){UI.diary=UI.diary||{q:'',tag:''};UI.diary.q=el.value;later('dq',render)}
  else if(f==='set-aitips'){S.settings.aiTips=el.checked;persist();render()}
@@ -1679,6 +1970,124 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){if(ACC.dir
 addEventListener('online',()=>{setStore();if(ACC.dirty)saveNow();else if(ACC.on)pull(false)});
 addEventListener('offline',()=>setStore(ACC.on?'offline':''));
 setInterval(updateClock,1000);
+
+/* ---------- Easter eggs: small rewards for curiosity, scattered on purpose ---------- */
+const FACTS=[
+ 'Honey found in ancient Egyptian tombs was still edible thousands of years later.',
+ 'Octopuses have three hearts and blue blood.',
+ 'A day on Venus is longer than its year.',
+ 'The Eiffel Tower grows about 15 cm taller in summer as the iron expands.',
+ 'Bananas are berries; strawberries are not, botanically speaking.',
+ 'Cleopatra lived closer in time to the Moon landing than to the building of the Great Pyramid.',
+ 'Oxford University was teaching before the Aztec capital Tenochtitlan was founded.',
+ 'Sharks are older than trees.',
+ 'The shortest war on record, between Britain and Zanzibar in 1896, lasted under an hour.',
+ 'Wombats produce cube-shaped droppings.',
+ 'There are more possible games of chess than atoms in the observable universe.',
+ 'The word "robot" comes from the Czech robota, meaning forced labour, from Karel Čapek’s 1920 play.',
+ 'Chess as we know it grew from chaturanga, played in India around the 6th century.',
+ 'Snakes and ladders began in India as Moksha Patam, a game about virtue and vice.',
+ 'The number system you use every day, with zero, came from India via Arabic scholars.',
+ 'Sushruta described plastic surgery of the nose in ancient India.',
+ 'Aryabhata estimated the length of the year and taught that the Earth rotates, in 499 CE.',
+ 'Shampoo comes from the Hindi chāmpo, to press or knead.',
+ 'Jungle, bungalow, pyjamas and thug all came into English from Indian languages.',
+ 'The Indian national anthem and Bangladesh’s were both written by Rabindranath Tagore.',
+ 'Light from the Sun takes about eight minutes to reach you.',
+ 'Your stomach lining renews itself every few days so it does not digest itself.',
+ 'Humans share roughly 60 per cent of their genes with bananas, by one common estimate.',
+ 'The Great Wall of China is not visible to the naked eye from the Moon.',
+ 'A group of flamingos is called a flamboyance.',
+ 'Lightning strikes the Earth around 40 to 50 times a second.',
+ 'The first webcam watched a coffee pot at the University of Cambridge.',
+ 'The first item sold on eBay was a broken laser pointer.',
+ 'The QWERTY layout is from the 1870s, designed for mechanical typewriters.',
+ 'The @ sign is called a snail in Italian and a monkey’s tail in Dutch.',
+ 'Saturn would float in a bath big enough to hold it: its average density is below water’s.',
+ 'A teaspoon of neutron star would weigh billions of tonnes.',
+ 'Hippos cannot swim; they walk or bounce along the bottom.',
+ 'Sea otters hold hands while sleeping so they don’t drift apart.',
+ 'Kerala’s Kalaripayattu is often called one of the oldest surviving martial arts.',
+ 'The Kumbh Mela has been photographed from space.',
+ 'Mawsynram in Meghalaya is among the wettest places on Earth.',
+ 'Shakespeare and Cervantes are both recorded as dying on 23 April 1616, but on different calendars.',
+ 'Ketchup was sold as medicine in the United States in the 1830s.',
+ 'The oldest known recipe is for beer, from ancient Mesopotamia.',
+ 'Coffee was first drunk in Yemen’s Sufi monasteries to stay awake for night prayers.',
+ 'Tea was a luxury in Britain before it became the national drink.',
+ 'The modern Olympic flag’s colours, with white, include a colour from every nation’s flag at the time.',
+ 'Pluto has not completed a single orbit of the Sun since its discovery in 1930.',
+ 'A cloud can weigh hundreds of tonnes.',
+ 'The Amazon rainforest produces much of its own rainfall.',
+ 'Some bamboo species can grow nearly a metre in a day.',
+ 'Crows can recognise individual human faces and remember them for years.',
+ 'Elephants can tell human languages apart by voice, according to research in Kenya.',
+ 'Venice is built on millions of wooden piles driven into the lagoon bed.',
+ 'Istanbul is the only major city that sits on two continents.',
+ 'Russia spans eleven time zones.',
+ 'Canada has more lakes than the rest of the world combined.',
+ 'The Dead Sea is so salty you float without trying.',
+ 'Bollywood makes more films a year than Hollywood.',
+ 'The first feature film made in India, Raja Harishchandra, was released in 1913.',
+ 'Ramanujan’s 1729, the "taxicab number", is the smallest number expressible as a sum of two cubes in two ways.',
+ 'In a room of 23 people, two probably share a birthday.',
+ 'Zero was not accepted in Europe for centuries; some cities banned the new numerals in ledgers.',
+ 'The word "algorithm" comes from the name of the Persian mathematician al-Khwarizmi.',
+ 'The Rosetta Stone carries the same decree in three scripts.',
+ 'Some of the Dead Sea Scrolls were first offered for sale in a newspaper advert.',
+ 'The Antikythera mechanism, over 2,000 years old, is called the first analogue computer.',
+ 'The longest-running experiment, the pitch drop, has seen fewer than ten drops since 1927.',
+ 'Hot water can, under some conditions, freeze faster than cold: the Mpemba effect.',
+ 'A day was about 22 hours long when dinosaurs first appeared, because the Earth spun faster.',
+ 'The Moon drifts away from the Earth by about 3.8 cm a year.',
+ 'Speed-reading claims fail tests: comprehension drops as speed rises.',
+ 'You cannot hum while holding your nose closed.',
+ 'Butterflies taste with their feet.',
+];
+const pickFact=(seed)=>FACTS[(seed==null?Math.floor(Math.random()*FACTS.length):seed)%FACTS.length];
+const DAYS={'01-01':'A new year. The Gregorian calendar has been in use since 1582, though Britain waited until 1752.','02-28':'National Science Day in India: C. V. Raman announced the Raman effect on this day in 1928.','02-29':'Leap day. Without it, the calendar would drift about a quarter of a day each year.','03-14':'Pi Day: 3.14159… and also Albert Einstein’s birthday.','04-12':'On this day in 1961 Yuri Gagarin became the first person in space, in a flight of 108 minutes.','04-23':'World Book Day, chosen partly because Shakespeare and Cervantes are both recorded as dying on 23 April 1616.','06-21':'Around the longest day of the year in the northern hemisphere, and International Day of Yoga.','07-20':'On this day in 1969, people walked on the Moon for the first time.','09-05':'Teachers’ Day in India, on the birthday of philosopher and president S. Radhakrishnan.','11-07':'C. V. Raman was born on this day in 1888.','12-22':'National Mathematics Day in India, on Srinivasa Ramanujan’s birthday.','12-03':'The first text message, "Merry Christmas", was sent on this day in 1992.'};
+function dayMoment(){const d=new Date(),k=`${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;return DAYS[k]||''}
+function eggToast(t){let el=$('#egg');if(!el){el=document.createElement('div');el.id='egg';el.className='egg';el.setAttribute('role','status');document.body.appendChild(el)}
+ el.innerHTML=`<span aria-hidden="true">✦</span><span>${esc(t)}</span>`;el.classList.remove('on');void el.offsetWidth;el.classList.add('on');clearTimeout(el._t);el._t=setTimeout(()=>{el.classList.remove('on');setTimeout(()=>el.remove(),500)},6500)}
+const EGGS={brainTaps:[],konami:[],idleT:0};
+function eggsInit(){
+ // a note for whoever opens the console
+ try{console.log('%cOMNIVORE','font:800 22px sans-serif;color:#f26db8','\nCurious enough to open the console? You’re our kind of person.\nNo framework, no trackers, no analytics. Your notes are encrypted before they leave this device.\nFact for the road: '+pickFact())}catch(e){}
+ // the logo knows things
+ const logo=$('.mark');if(logo){let n=0;logo.addEventListener('mouseenter',()=>{logo.title=pickFact(n++)})}
+ // Konami code: an old cheat code from 1986
+ const K=['ArrowUp','ArrowUp','ArrowDown','ArrowDown','ArrowLeft','ArrowRight','ArrowLeft','ArrowRight','b','a'];
+ addEventListener('keydown',e=>{if(e.target&&e.target.matches&&e.target.matches('input,textarea,select'))return;EGGS.konami.push(e.key);EGGS.konami=EGGS.konami.slice(-10);
+  if(EGGS.konami.join()===K.join()){EGGS.konami=[];if(BRAIN&&BRAIN.chain)for(let i=0;i<4;i++)setTimeout(()=>BRAIN.chain(6),i*700);eggToast('Up, up, down, down… a cheat code from 1986 that still works. Unlimited curiosity unlocked (you already had it).');unlock('konami')}});
+ // when you leave the tab
+ const T=document.title;document.addEventListener('visibilitychange',()=>{document.title=document.hidden&&S.activeId&&S.records[S.activeId]&&!S.records[S.activeId].learntAt?'Still curious? – OMNIVORE':T});
+ // idle on the home screen: the brain wanders
+ const idle=()=>{clearTimeout(EGGS.idleT);EGGS.idleT=setTimeout(()=>{if(route()==='home'&&!document.hidden&&!UI.shownId)eggToast('While you were thinking: '+pickFact())},90000)};
+ ['pointermove','keydown','scroll','touchstart'].forEach(ev=>addEventListener(ev,idle,{passive:true}));idle();
+ // 11:11 and 3:14
+ setInterval(()=>{const d=new Date(),hm=d.getHours()%12+':'+String(d.getMinutes()).padStart(2,'0');const k=ymd(now())+hm;if((hm==='11:11'||hm==='3:14')&&EGGS.lastTime!==k&&!document.hidden){EGGS.lastTime=k;eggToast(hm==='3:14'?'It’s 3:14. Pi o’clock.':'11:11. Make a wish, or a hypothesis.')}},30000);
+ const dm=dayMoment();if(dm&&S.meta.dayEgg!==ymd(now())){S.meta.dayEgg=ymd(now());setTimeout(()=>eggToast(dm),4000)}}
+/* seven quick taps on the brain */
+function eggBrainTap(){const t=now();EGGS.brainTaps=EGGS.brainTaps.filter(x=>t-x<2500);EGGS.brainTaps.push(t);if(EGGS.brainTaps.length===7){EGGS.brainTaps=[];eggToast('Seven taps. George Miller’s magical number: we hold about seven things in mind, plus or minus two.')}}
+/* words that do something in Browse search */
+function eggSearch(q){const w=q.trim().toLowerCase();const M={'42':'The Answer to the Ultimate Question, per Douglas Adams. The question is still being worked on.','hello world':'Hello, world first appeared in Brian Kernighan’s 1972 tutorial for the B language.','xyzzy':'Nothing happens. (A magic word from Colossal Cave Adventure, 1976.)','rabbit hole':'You’re already in one. Try the Rabbit holes subject.','random':'Fire a topic from the home screen: that’s the random button, with a brain attached.','pi':'3.14159265358979323846… and counting. Trillions of digits have been calculated.','omnivore':'An omnivore eats everything. So does a curious mind.','why':'Toddlers ask it hundreds of times a day. Keep going.'};
+ if(M[w]&&UI.eggQ!==w){UI.eggQ=w;eggToast(M[w])}}
+
+/* ---------- Offline ---------- */
+const OFF={saved:0,total:0,busy:false,on:false};
+function swInit(){if(!('serviceWorker' in navigator)||!(location.protocol==='https:'||location.hostname==='localhost'))return;OFF.on=true;
+ navigator.serviceWorker.register('/sw.js').catch(()=>{OFF.on=false});
+ navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.type!=='count'&&d.type!=='progress')return;OFF.saved=d.saved||0;OFF.total=d.total||OFF.total;OFF.busy=d.type==='progress'&&!d.finished;
+  if(d.finished&&!S.meta.offlineToldAt){S.meta.offlineToldAt=now();persist();toast(`All ${d.total} topics are saved on this device. OMNIVORE now works without a connection.`)}
+  if(route()==='settings'&&subroute()==='data'&&!UI.sheet)render()});
+ setTimeout(()=>{const c=navigator.connection;if(c&&(c.saveData||/(^|-)2g/.test(c.effectiveType||'')))return;swSaveAll()},8000);
+ addEventListener('offline',()=>toast('You\u2019re offline. Topics, notes and everything on this device keep working; sync and AI wait until you\u2019re back.'));
+ addEventListener('online',()=>toast('Back online.'))}
+function swSaveAll(){if(!OFF.on)return;navigator.serviceWorker.ready.then(r=>{if(r.active){OFF.busy=true;r.active.postMessage({type:'save-all'})}})}
+function swCount(){if(!OFF.on)return;navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage({type:'count'}))}
+function offlineHTML(){if(OFF.on&&!OFF.asked){OFF.asked=true;setTimeout(swCount,0)}if(!OFF.on)return `<p class="mute small">Offline use needs a browser with service workers over HTTPS.</p>`;const pct=OFF.total?Math.round(100*OFF.saved/OFF.total):0;
+ return `<div class="offcard"><div class="off-h"><b>Works offline</b><span>${OFF.total?`${OFF.saved} of ${OFF.total} topic pages saved on this device`:'Checking what is saved\u2026'}</span></div><div class="offbar"><i style="width:${pct}%"></i></div>
+ <p class="mute small">Every topic page, your notes and your diary work without a connection. Account sync, AI and link checks wait until you are back online. Saving everything takes about 3 MB.</p>${OFF.total&&OFF.saved<OFF.total?`<button class="btn sm" data-act="offsave" ${OFF.busy?'disabled':''}>${OFF.busy?'Saving\u2026':'Save all now'}</button>`:''}</div>`}
 /* ---------- Boot ---------- */
 setOnLog(()=>{if(route()==='settings'&&subroute()==='ai'&&!UI.sheet){const a=document.activeElement;if(!(a&&a.matches('input,textarea,select')))render()}});
 async function ensureFast(){const c=aiCfg();if(!ST.ai||(c.fast&&c.models))return;try{const list=await listModels(c.provider,S.secrets[c.provider]);c.fast=c.fast||pickFast(c.provider,list)||c.model;c.models=list.map(m=>m.id).slice(0,60);persist()}catch(e){}}
@@ -1698,7 +2107,7 @@ async function boot(){
   catch(e){ACC.on=false;await C.devClear().catch(()=>{})}}
  if(!ACC.on){ST.mode='guest';loadGuest()}
  syncAI();UI.gapDays=S.meta.lastSeen?Math.floor((now()-S.meta.lastSeen)/DAY):0;if(!S.meta.lastSeen||now()-S.meta.lastSeen>6*3600e3){S.meta.lastSeen=now();ST.loaded=true;persist()}
- ST.loaded=true;await status;render();ensureFast();
+ ST.loaded=true;await status;render();ensureFast();swInit();eggsInit();
  if(ACC.on){ACC.lastPull=now();pull(false).then(()=>{if(ACC.dirty)saveNow()})}
  loadCatalog();initBrain();
  const r=S.records[S.activeId];if(r&&r.capped){toast('A timer was left running for hours, so it was stopped at 3 hours. Adjust the minutes when you record the topic.');r.capped=false;persistRec(r)}}

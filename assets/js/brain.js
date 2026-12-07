@@ -6,7 +6,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { ImprovedNoise } from '../vendor/ImprovedNoise.js';
 
-const ZONE = { econ: 'L', biz: 'L', pol: 'L', law: 'L', lang: 'L', tech: 'L', sci: 'L', geo: 'L', body: 'L', art: 'R', photo: 'R', film: 'R', music: 'R', lit: 'R', food: 'R', travel: 'R' };
+const ZONE = { math: 'L', eng: 'L', fashion: 'R', vgame: 'R', econ: 'L', biz: 'L', pol: 'L', law: 'L', lang: 'L', tech: 'L', sci: 'L', geo: 'L', body: 'L', art: 'R', photo: 'R', film: 'R', music: 'R', lit: 'R', food: 'R', travel: 'R' };
 const zone = k => ZONE[k] || 'B';
 
 export function createBrain({ host, canvas, label, names = {} }) {
@@ -54,6 +54,8 @@ export function createBrain({ host, canvas, label, names = {} }) {
   const A = {
     econ: surf(-1, .35, .65, -.68), biz: surf(-1, .7, .35, -.62), pol: surf(-1, .2, .85, -.45), law: surf(-1, .55, -.05, -.83), lang: surf(-1, .92, -.25, -.2), tech: surf(-1, .55, .8, .15), sci: surf(-1, .7, .45, .55), geo: surf(-1, .9, .3, .15), body: surf(-1, .35, .92, -.05),
     art: surf(1, .45, .35, .82), photo: surf(1, .8, .05, .6), film: surf(1, .2, .7, .68), music: surf(1, .93, -.3, -.05), lit: surf(1, .8, -.2, -.55), food: surf(1, .65, .25, -.7), travel: surf(1, .6, .75, .1),
+    math: surf(-1, .78, -.15, .58), eng: surf(-1, .4, -.4, .8), fashion: surf(1, .4, .88, -.3), vgame: surf(1, .78, -.4, .45),
+    media: new THREE.Vector3(-.12, .28, -.32), city: new THREE.Vector3(.12, .22, .3), myth: new THREE.Vector3(0, -.32, -.08),
     phil: new THREE.Vector3(-.07, .42, -.62), psych: new THREE.Vector3(.07, .4, -.7), soc: new THREE.Vector3(-.07, .5, -.05), odd: new THREE.Vector3(.14, -.2, -.25), hist: new THREE.Vector3(.12, -.14, .08), india: new THREE.Vector3(-.12, -.12, .1), net: new THREE.Vector3(0, .05, .16), eco: new THREE.Vector3(.07, .5, .42), sport: new THREE.Vector3(-.22, -.42, .74), games: new THREE.Vector3(.22, -.42, .74),
   };
   for (const k of ['odd', 'hist', 'india', 'net']) { const a = A[k]; for (let i = 0; i < (small ? 60 : 140); i++) { const g = () => (rand() + rand() + rand() - 1.5) * .09; push(a.x + g(), a.y + g(), a.z + g(), 2.2 + rand(), .45 + .4 * rand()); } }

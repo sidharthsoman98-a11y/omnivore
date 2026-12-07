@@ -6,7 +6,7 @@ const OUT = '/home/claude/shots/';
   const B = 'http://localhost:8792/';
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errs = []; const watch = (p, t) => { p.on('pageerror', e => errs.push(t + ' ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(t + ' ' + m.text()); }); };
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+  const ctx = await b.newContext({ serviceWorkers: 'block',  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   const m = await ctx.newPage(); watch(m, 'M');
   await m.goto(B); await m.waitForTimeout(2500);
   // sign up without AI
@@ -38,7 +38,7 @@ const OUT = '/home/claude/shots/';
   await m.goto(B + '#settings/prefs'); await m.waitForTimeout(400); await m.uncheck('[data-f=set-aitips]'); await m.goto(B + '#session'); await m.waitForTimeout(400);
   console.log('with tips off, nudges:', await m.$$eval('.nudge', x => x.length), '| quiet link:', !!(await m.$('.lnkbtn[data-act=aiopen]')));
   // desktop look at the sheet
-  const d = await (await b.newContext({ viewport: { width: 1280, height: 860 } })).newPage(); watch(d, 'D');
+  const d = await (await b.newContext({ serviceWorkers: 'block',  viewport: { width: 1280, height: 860 } })).newPage(); watch(d, 'D');
   await d.goto(B); await d.waitForTimeout(1500); await d.evaluate(() => { location.hash = 'settings/ai'; }); await d.waitForTimeout(800); await d.screenshot({ path: OUT + 'n-d-settings-ai.png', fullPage: false });
   console.log('ERRORS:', errs.join('\n') || 'none'); await b.close(); srv.close();
 })().catch(e => { console.error('FAILED', e); process.exit(1); });

@@ -9,7 +9,7 @@ const GR = 'the-green-revolution-s-mixed-legacy-in-punjab', UPI = 'why-upi-becam
   const { cmd } = await import('../server/store.js');
   await cmd('SET', 'p:' + GR, JSON.stringify({ materials: [{ kind: 'watch', title: 'Shared video', url: 'https://www.youtube.com/watch?v=sh1', site: 'YouTube', minutes: 14, phase: 'context', why: 'w', covers: 'c', ok: true }, { kind: 'read', title: 'Shared read', url: 'https://www.example.org/sh2', site: 'Ex', minutes: 12, phase: 'investigate', why: 'w', covers: 'c', ok: true }], overview: { summary: 'Shared overview summary.', know: ['a'], timeline: [], debates: [], terms: [] }, tags: ['Green Revolution in India'], by: 'Gemini', at: Date.now() - 2 * 864e5 }));
   const b = await chromium.launch(); const errs = [], ai = [];
-  const page = async () => { const p = await (await b.newContext({ viewport: { width: 1280, height: 860 } })).newPage(); p.on('pageerror', e => errs.push(e.message));
+  const page = async (lib) => { const p = await (await b.newContext({ serviceWorkers: 'block',  viewport: { width: 1280, height: 860 } })).newPage(); if (!lib) await p.route('**/packs/**', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' })); p.on('pageerror', e => errs.push(e.message));
     await p.route('**/topics/**', async r => { const rel = new URL(r.request().url()).pathname.replace(/^\/topics\//, ''); let body = fs.readFileSync(path.join(FIX, rel), 'utf8'); if (rel === 'manifest.json') { const m = JSON.parse(body); m.batches.forEach(x => x.createdAt = Date.now() - 3600e3); body = JSON.stringify(m); } return r.fulfill({ status: 200, contentType: 'application/json', body }); });
     await p.route('https://en.wikipedia.org/**', r => r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(r.request().url().includes('api.php') ? { query: { search: [] } } : {}) }));
     await p.route('https://generativelanguage.googleapis.com/**', async r => {
@@ -31,7 +31,7 @@ const GR = 'the-green-revolution-s-mixed-legacy-in-punjab', UPI = 'why-upi-becam
   ok((await g.textContent('.mats')).includes('Shared video'), 'shared materials shown');
   // 2. library pack from the weekly part
   await g.goto(B + '#browse'); await g.waitForTimeout(400); await take(g, 'w20261213-why-stepwells-were-built-like-inverted-temples'); await g.waitForTimeout(2500);
-  ok(/came with its research done/.test(await g.textContent('#rail').catch(() => '')) && (await g.textContent('.mats')).includes('Stepwell'), 'weekly topic opens with its library research');
+  ok(/came with its research done|Researched for OMNIVORE/.test(await g.textContent('body').catch(() => '')) && (await g.textContent('.mats')).includes('Stepwell'), 'weekly topic opens with its library research');
   // 3. AI research: one request, switches model on a per-minute limit, finishes in seconds, no web search
   const a = await page(); await a.goto(B + '#settings/ai'); await a.waitForTimeout(1200);
   await a.fill('#ai-key', 'AQ.researchTestKey0000000000'); await a.click('[data-act=aicheck]'); await a.waitForTimeout(500); await a.click('[data-act=aisave]'); await a.waitForTimeout(400);
@@ -45,5 +45,9 @@ const GR = 'the-green-revolution-s-mixed-legacy-in-punjab', UPI = 'why-upi-becam
   await a.goto(B + '#session'); await a.waitForSelector('.rail.done', { timeout: 15000 }).catch(() => {});
   ok(/finished the research|Research ready/.test(await a.textContent('#rail').catch(() => '')), 'research resumes after a reload');
   console.log('errors:', errs.length ? errs.join(' | ') : 'none');
+  // 5. a built-in topic opens from its library page with no AI and no waiting
+  { const L = await page(true); await L.goto(B); await L.waitForTimeout(1200); const t2 = Date.now(); await take(L, 'brutalism-ugly-or-misunderstood'); await L.waitForTimeout(2500);
+    const txt = await L.textContent('body'); ok(/Researched for OMNIVORE/.test(txt) && /Barbican Estate/.test(txt), `library page opens without AI (${Date.now() - t2} ms)`);
+  }
   await b.close(); srv.close();
 })();

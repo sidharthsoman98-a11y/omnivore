@@ -49,7 +49,7 @@ async function mocks(page) {
   setChecker(async url => { const v = (url.match(/v=([\w-]+)/) || [])[1]; return { url, final: url, ok: true, minutes: v ? MIN[v] : 0, kind: v ? 'video' : 'page', site: '' }; });
   const B = 'http://localhost:8793/';
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
+  const ctx = await b.newContext({ serviceWorkers: 'block',  viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 });
   const p = await ctx.newPage(); await mocks(p);
   p.on('pageerror', e => console.log('PAGEERR', e.message));
   await p.goto(B + '#settings/ai'); await p.waitForTimeout(1200);

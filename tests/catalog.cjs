@@ -9,8 +9,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const { srv } = await start(8794);
   const B = 'http://localhost:8794/';
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 860 } });
-  const p = await ctx.newPage(); const errs = [], wiki = [], ai = [];
+  const ctx = await b.newContext({ serviceWorkers: 'block',  viewport: { width: 1280, height: 860 } });
+  const p = await ctx.newPage(); const errs = [], wiki = [], ai = []; await p.route('**/packs/**', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
   p.on('pageerror', e => errs.push(e.message));
   const now = Date.now();
   await p.route('**/topics/**', async r => {
@@ -38,7 +38,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   await p.goto(B + '#browse'); await p.waitForTimeout(400);
   ok(await p.$$eval('.blist .newtag', l => l.length) >= 1, 'Browse marks new topics');
   await p.fill('#bq', 'stepwell'); await p.waitForTimeout(700);
-  ok(await p.$$eval('.blist li', l => l.length) === 1 || /stepwells/i.test(drawn), 'Browse search filters');
+  ok(await p.$$eval('.blist li', l => l.length >= 1 && l.length <= 3 && l.every(x => /stepwell/i.test(x.textContent))), 'Browse search filters');
   await p.screenshot({ path: OUT + 'browse.png' });
   // connect AI; main model will hit its daily limit
   await p.goto(B + '#settings/ai'); await p.waitForTimeout(500);

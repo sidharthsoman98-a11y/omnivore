@@ -3,13 +3,14 @@
 // gets the same drawing, and two topics in one subject still look different.
 
 export const FAMILY = {
+  math: 'grid', eng: 'circuit', media: 'wave', city: 'contour', myth: 'spiral', fashion: 'lines', vgame: 'cells',
   sci: 'orbit', tech: 'circuit', hist: 'strata', india: 'strata', odd: 'spiral',
   econ: 'flow', biz: 'flow', net: 'network', soc: 'network', pol: 'network', geo: 'contour',
   music: 'wave', lang: 'wave', lit: 'lines', eco: 'bloom', food: 'bloom', body: 'cells',
   law: 'grid', art: 'grid', travel: 'contour', photo: 'lens', film: 'lens',
   phil: 'ripple', psych: 'ripple', sport: 'arc', games: 'arc',
 };
-export const ZONE = { econ: 'L', biz: 'L', pol: 'L', law: 'L', lang: 'L', tech: 'L', sci: 'L', geo: 'L', body: 'L', art: 'R', photo: 'R', film: 'R', music: 'R', lit: 'R', food: 'R', travel: 'R' };
+export const ZONE = { math: 'L', eng: 'L', fashion: 'R', vgame: 'R', econ: 'L', biz: 'L', pol: 'L', law: 'L', lang: 'L', tech: 'L', sci: 'L', geo: 'L', body: 'L', art: 'R', photo: 'R', film: 'R', music: 'R', lit: 'R', food: 'R', travel: 'R' };
 const ZC = { L: ['#7fd4ff', '#b6e8ff', '#4aa3e8'], R: ['#f26db8', '#ffb3dc', '#c94a9a'], B: ['#ffd36e', '#ffe9b0', '#e9a93a'] };
 
 function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }

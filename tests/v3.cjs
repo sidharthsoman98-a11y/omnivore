@@ -39,8 +39,8 @@ const notNow = async p => { const b = await p.$('[data-act=ainot], [data-act=aid
   const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   const errs = [], log = [], ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process.exitCode = 1; };
   const watch = (p, tag) => { p.on('pageerror', e => errs.push(tag + ' PAGEERR ' + e.message)); p.on('console', m => { if (m.type() === 'error') errs.push(tag + ' ' + m.text().slice(0, 200)); }); };
-  const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
-  const m = await ctx.newPage(); watch(m, 'M'); await mocks(m, log);
+  const ctx = await b.newContext({ serviceWorkers: 'block',  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const m = await ctx.newPage(); watch(m, 'M'); await mocks(m, log); await m.route('**/packs/**', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
   await m.goto(BASE); await m.waitForTimeout(2500); await notNow(m);
   await m.click('button.fire'); await m.waitForTimeout(2600);
   const tags = await m.$$eval('.reveal .kw li', l => l.map(x => x.textContent));
@@ -97,7 +97,7 @@ const notNow = async p => { const b = await p.$('[data-act=ainot], [data-act=aid
   await m.goto(BASE + '#settings'); await m.waitForTimeout(300); await m.screenshot({ path: OUT + 'm-settings.png' });
   await m.goto(BASE + '#synapses'); await m.waitForTimeout(1500); await m.screenshot({ path: OUT + 'm-synapses.png' });
   // desktop
-  const dctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); const d = await dctx.newPage(); watch(d, 'D'); await mocks(d, log);
+  const dctx = await b.newContext({ serviceWorkers: 'block',  viewport: { width: 1440, height: 900 } }); const d = await dctx.newPage(); watch(d, 'D'); await mocks(d, log); await d.route('**/packs/**', r => r.fulfill({ status: 404, contentType: 'application/json', body: '{}' }));
   await d.goto(BASE); await d.waitForTimeout(3000); await notNow(d); await d.screenshot({ path: OUT + 'd-home.png' });
   await d.mouse.move(1050, 420); await d.mouse.down(); await d.waitForTimeout(1300); await d.screenshot({ path: OUT + 'd-hold.png' });
   ok(await d.evaluate(() => document.body.classList.contains('focusing')), 'press and hold enters hyperfocus'); await d.mouse.up();

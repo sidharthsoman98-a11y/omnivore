@@ -9,7 +9,7 @@ import path from 'node:path';
 const args = process.argv.slice(2), opt = k => { const i = args.indexOf(k); return i < 0 ? null : (args[i + 1] && !args[i + 1].startsWith('--') ? args[i + 1] : true); };
 const ROOT = path.resolve(opt('--root') || 'topics'), WEEK = opt('--week'), COMPLETE = !!opt('--complete');
 const APP = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../assets/js/app.js');
-const CATS = ['phil', 'psych', 'soc', 'pol', 'geo', 'hist', 'india', 'econ', 'biz', 'tech', 'sci', 'body', 'sport', 'games', 'film', 'music', 'lit', 'art', 'photo', 'food', 'travel', 'net', 'law', 'lang', 'eco', 'odd'];
+const CATS = ['phil', 'psych', 'soc', 'pol', 'geo', 'hist', 'india', 'econ', 'biz', 'tech', 'sci', 'body', 'sport', 'games', 'film', 'music', 'lit', 'art', 'photo', 'food', 'travel', 'net', 'law', 'lang', 'eco', 'odd', 'math', 'eng', 'media', 'city', 'myth', 'fashion', 'vgame'];
 const errors = [], warns = [], E = (where, msg) => errors.push(`${where}: ${msg}`), W = (where, msg) => warns.push(`${where}: ${msg}`);
 
 const STOP = new Set('the a an of and or in on to for why how what does do did is are was were be with from into its it as at by this that their his her who when which actually really modern new so than then them they has have had not no vs versus about after before still most more'.split(' '));

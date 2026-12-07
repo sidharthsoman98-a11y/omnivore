@@ -20,7 +20,7 @@ async function mockAI(page, log) {
   const errs = [], ai = [];
   const watch = (p, tag) => { p.on('pageerror', e => errs.push(tag + ' PAGEERR ' + e.message)); p.on('console', m => { if (m.type() === 'error' || (m.type() === 'warning' && !/GPU stall|WebGL|swiftshader|GL Driver/i.test(m.text()))) errs.push(tag + ' ' + m.type() + ' ' + m.text().slice(0, 200)); }); };
   // ---------- phone ----------
-  const phone = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
+  const phone = await b.newContext({ serviceWorkers: 'block',  viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true });
   const m = await phone.newPage(); watch(m, 'M'); await mockAI(m, ai);
   await m.goto(BASE); await m.waitForTimeout(3500);
   console.log('gl', await m.evaluate(() => document.getElementById('stage').classList.contains('gl')));
@@ -67,7 +67,7 @@ async function mockAI(page, log) {
   await m.goto(BASE + '#dashboard'); await m.waitForTimeout(500); await m.screenshot({ path: OUT + 'm-dashboard.png', fullPage: true });
   console.log('dashboard greets:', await m.textContent('.dhead h1'));
   // ---------- second device ----------
-  const lap = await b.newContext({ viewport: { width: 1440, height: 900 } });
+  const lap = await b.newContext({ serviceWorkers: 'block',  viewport: { width: 1440, height: 900 } });
   const d = await lap.newPage(); watch(d, 'D'); await mockAI(d, ai);
   await d.goto(BASE); await d.waitForTimeout(3000); await d.screenshot({ path: OUT + 'd-home-guest.png' });
   await d.click('#me'); await d.waitForTimeout(300);

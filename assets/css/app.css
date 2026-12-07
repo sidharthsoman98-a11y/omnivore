@@ -762,3 +762,15 @@ button.st{appearance:none;border:0;background:none;cursor:pointer;font-size:28px
 @media (max-width:600px){.pc-pair{grid-template-columns:1fr}.pc-plus{justify-self:center}}
 .e-pattern{stroke:#ffd36e;stroke-width:2.2}.s-pattern{stroke:#fff3c9}
 .sw-pattern{border-color:#ffd36e;border-top-width:3px}
+
+/* Library pages */
+.dyk{display:flex;gap:8px;align-items:baseline;margin:14px 0 0;max-width:68ch;font-size:15px;color:var(--onnight-m)}.dyk b{color:var(--zb);font:700 13.5px var(--ui);white-space:nowrap}
+.deeper{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center;justify-content:space-between;border:1.5px dashed var(--line);border-radius:var(--r);padding:14px 16px;margin-top:14px}.deeper div{display:grid;gap:2px}.deeper b{font:700 15px var(--ui)}.deeper span{font-size:14px;color:var(--mute)}
+.libnote{border-left:3px solid var(--zb);padding-left:10px}
+
+.offcard{border:1.5px solid var(--line);border-radius:var(--r);padding:14px 16px;margin:0 0 18px;background:var(--bg)}.off-h{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px}.off-h b{font:700 15px var(--ui)}.off-h span{font-size:14px;color:var(--mute)}
+.offbar{height:6px;border-radius:4px;background:var(--panel2);margin:10px 0;overflow:hidden}.offbar i{display:block;height:100%;background:linear-gradient(90deg,var(--zl),var(--zr));transition:width .4s}
+
+.egg{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,16px);z-index:85;display:flex;gap:10px;align-items:flex-start;max-width:min(520px,calc(100vw - 24px));padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,#1d1450,#100c2b);color:var(--onnight);box-shadow:0 18px 40px -16px rgba(0,0,0,.6);font:500 14.5px/1.45 var(--read);opacity:0;visibility:hidden;transition:opacity .35s,transform .35s,visibility 0s linear .35s;pointer-events:none}
+.egg.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}.egg span:first-child{color:var(--zb);font-size:16px}
+@media (min-width:900px){.egg{bottom:28px}}
