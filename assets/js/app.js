@@ -2091,7 +2091,9 @@ function eggSearch(q){const w=q.trim().toLowerCase();const M={'42':'The Answer t
 
 /* ---------- Offline ---------- */
 const OFF={saved:0,total:0,busy:false,on:false};
-function swInit(){if(!('serviceWorker' in navigator)||!(location.protocol==='https:'||location.hostname==='localhost'))return;OFF.on=true;
+function swInit(){if(!('serviceWorker' in navigator)||!(location.protocol==='https:'||location.hostname==='localhost'))return;OFF.on=true;const hadCtl=!!navigator.serviceWorker.controller;let reloaded=false;
+ // A new release took over: reload straight away on the home screen, otherwise offer it without interrupting work.
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtl||reloaded)return;reloaded=true;if(route()==='home'&&!UI.shownId&&!UI.sheet)location.reload();else toast('A new version of OMNIVORE is ready. It loads next time you open the app, or reload now.')});
  navigator.serviceWorker.register('/sw.js').catch(()=>{OFF.on=false});
  navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.type!=='count'&&d.type!=='progress')return;OFF.saved=d.saved||0;OFF.total=d.total||OFF.total;OFF.busy=d.type==='progress'&&!d.finished;
   if(d.finished&&!S.meta.offlineToldAt){S.meta.offlineToldAt=now();persist();toast(`All ${d.total} topics are saved on this device. OMNIVORE now works without a connection.`)}

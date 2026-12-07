@@ -1,7 +1,7 @@
 // OMNIVORE offline support. The app shell is cached per release; topic pages and the
 // catalogue live in a data cache that survives releases. Accounts, AI and link checks
 // always go to the network.
-const V = '5804feb56b9f';
+const V = 'f3b9c8c05d11';
 const SHELL = 'omni-shell-' + V, DATA = 'omni-data-1';
 const FILES = ['/', '/privacy', '/terms', '/manifest.webmanifest',
   '/assets/css/app.css', '/assets/js/app.js', '/assets/js/ai.js', '/assets/js/crypto.js', '/assets/js/brain.js', '/assets/js/motifs.js',
