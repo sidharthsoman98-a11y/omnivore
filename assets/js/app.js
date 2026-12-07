@@ -546,8 +546,8 @@ const UI={shownId:null,viewId:null,lib:{q:'',cat:'',st:'all'},exportText:'',empt
 const ST={mode:'connecting',loaded:false,loadFailed:false,saveState:'',err:'',ai:false,aiState:'off',storage:null,invite:false};
 const recs=()=>Object.values(S.records);
 const taken=r=>r.state==='accepted';
-function status(r){if(r.state==='skipped')return 'skipped';if(r.learntAt)return 'learnt';if(r.reflectedAt||r.discussedAt)return 'reflected';if(r.researchedAt)return 'awaiting';if(r.state==='presented')return 'shown';return 'researching'}
-const ST_LABEL={shown:'Shown, not taken',researching:'In research',awaiting:'Ready to reflect',reflected:'Reflected',learnt:'Learnt',skipped:'Skipped'};
+function status(r){if(r.state==='later')return 'later';if(r.state==='skipped')return 'skipped';if(r.learntAt)return 'learnt';if(r.reflectedAt||r.discussedAt)return 'reflected';if(r.researchedAt)return 'awaiting';if(r.state==='presented')return 'shown';return 'researching'}
+const ST_LABEL={later:'Read later',shown:'Shown, not taken',researching:'In research',awaiting:'Ready to reflect',reflected:'Reflected',learnt:'Learnt',skipped:'Skipped'};
 const elapsed=r=>{const t=r.timer||{};return (t.acc||0)+(t.run?Math.min(Math.max(0,now()-t.run),CAP):0)};
 const researchMs=r=>(r.minutes!=null&&r.minutes!=='')?Math.max(0,+r.minutes)*MIN:elapsed(r);
 const lastTouch=r=>Math.max(r.presentedAt||0,r.acceptedAt||0,r.startedAt||0,r.researchedAt||0,r.discussedAt||0,r.learntAt||0,r.touchedAt||0);
@@ -558,7 +558,7 @@ function normRec(r){r=clone(r);const t=r.timer&&typeof r.timer==='object'?r.time
  if(r.timer.run&&now()-r.timer.run>CAP){r.timer.acc+=CAP;r.timer.run=null;r.capped=true}
  r.refl=Object.assign({learned:'',surprising:'',convo:'',explain:''},r.refl||{});r.notes=r.notes||'';
  r.revisions=Array.isArray(r.revisions)?r.revisions:[];r.revisits=Array.isArray(r.revisits)?r.revisits:[];r.links=Array.isArray(r.links)?r.links:[];if(r.research&&r.research.state!=='done'&&r.research.state!=='error')r.research=null;
- r.state=['presented','accepted','skipped'].includes(r.state)?r.state:'accepted';r.confidence=+r.confidence||0;
+ r.state=['presented','accepted','skipped','later'].includes(r.state)?r.state:'accepted';r.confidence=+r.confidence||0;
  r.topic.diff=+r.topic.diff||2;return r}
 function applyCore(c){if(!c)return;S.v=2;S.settings=Object.assign(fresh().settings,c.settings||{});S.settings.ai=Object.assign({provider:'',model:''},S.settings.ai||{});S.secrets=Object.assign({},c.secrets||{});S.profile=Object.assign({name:'',email:''},c.profile||{});S.pool=Array.isArray(c.pool)?c.pool.filter(validTopic):[];S.meta=Object.assign(fresh().meta,c.meta||{});S.activeId=c.activeId||null;S.savedAt=+c.savedAt||0}
 function newRec(t){return {id:t.id,tags:(t.tags||[]).slice(0,5),topic:{id:t.id,cat:t.cat,title:t.title,diff:t.diff,hook:t.hook||'',src:t.src||'seed',batchId:t.batchId,part:t.part,related:t.related,wiki:t.wiki||''},state:'presented',presentedAt:now(),timer:{acc:0,run:null},notes:'',refl:{learned:'',surprising:'',convo:'',explain:''},confidence:0,revisions:[],revisits:[],links:[]}}
@@ -820,12 +820,21 @@ const challengeFor=r=>(r.quiz&&r.quiz.challenge)||((r.pack&&r.pack.questions)||[
 /* ---------- Discovery engine ---------- */
 function unseen(){const out=[];for(const t of SEEDS)if(!S.records[t.id])out.push(t);for(const t of S.pool)if(!S.records[t.id])out.push(t);for(const t of CATALOG.approved)if(!S.records[t.id])out.push(t);return out}
 function explored(){const c={};for(const [k] of CATS)c[k]=0;for(const r of recs())if(taken(r))c[r.topic.cat]=(c[r.topic.cat]||0)+1;return c}
-function pick(only){const pool=unseen().filter(t=>!only||(typeof only==='function'?only(t):t.cat===only));if(!pool.length)return null;const by={};for(const t of pool)(by[t.cat]=by[t.cat]||[]).push(t);
+// Read later: saved topics rejoin the draw once a few other topics have been shown. Each saved topic
+// has a base chance, raised for recent saves (half-life 5 days) and lowered each time it is passed again.
+const LATER={gap:3,base:.12,max:.45,half:5*DAY};
+function laterOnes(only){const d=S.meta.drawn||0;return recs().filter(r=>r.state==='later'&&d-(r.laterDraw||0)>=LATER.gap&&(!only||(typeof only==='function'?only(r.topic):r.topic.cat===only)))}
+function laterWeight(r){return (.5+Math.pow(.5,(now()-(r.laterAt||0))/LATER.half))/(1+(r.laterPasses||0))}
+function pickLater(only,poolSize){const L=laterOnes(only);if(!L.length)return null;
+ const w=L.map(laterWeight),tot=w.reduce((a,b)=>a+b,0);const chance=poolSize?Math.min(LATER.max,LATER.base*tot):1;if(rnd()>chance)return null;
+ let x=tot*rnd(),i=0;for(;i<L.length-1;i++){x-=w[i];if(x<=0)break}return L[i]}
+function pick(only){const pool=unseen().filter(t=>!only||(typeof only==='function'?only(t):t.cat===only));const lr=pickLater(only,pool.length);if(lr)return lr.topic;if(!pool.length)return null;const by={};for(const t of pool)(by[t.cat]=by[t.cat]||[]).push(t);
  const ex=explored(),last=S.meta.lastCats||[],cats=Object.keys(by);
  const w=cats.map(c=>{let x=Math.sqrt(by[c].length)/Math.pow(1+ex[c],1.2);if(typeof only!=='string'&&cats.length>1){if(c===last[0])x*=.05;else if(c===last[1]||c===last[2])x*=.35}return x});
  let s=w.reduce((a,b)=>a+b,0)*rnd(),i=0;for(;i<cats.length-1;i++){s-=w[i];if(s<=0)break}
  const list=by[cats[i]];return list[Math.floor(rnd()*list.length)]}
-function present(t){const r=newRec(t);S.records[t.id]=r;S.pool=S.pool.filter(p=>p.id!==t.id);S.meta.lastCats=[t.cat,...(S.meta.lastCats||[])].slice(0,6);S.meta.drawn=(S.meta.drawn||0)+1;persistRec(r);persist('core');return r}
+function toLater(r,again){r.state='later';r.fromLater=false;if(!again||!r.laterAt)r.laterAt=now();r.laterDraw=S.meta.drawn||0;if(again)r.laterPasses=(r.laterPasses||0)+1;else r.laterPasses=0;S.meta.passStreak=0;persistRec(r)}
+function present(t){const old=S.records[t.id];if(old&&old.state==='later'){old.state='presented';old.resurfacedAt=now();old.fromLater=true;S.meta.lastCats=[t.cat,...(S.meta.lastCats||[])].slice(0,6);S.meta.drawn=(S.meta.drawn||0)+1;persistRec(old);persist('core');return old}const r=newRec(t);S.records[t.id]=r;S.pool=S.pool.filter(p=>p.id!==t.id);S.meta.lastCats=[t.cat,...(S.meta.lastCats||[])].slice(0,6);S.meta.drawn=(S.meta.drawn||0)+1;persistRec(r);persist('core');return r}
 const tag=(t,c='')=>`<span class="tag ${c}">${esc(t)}</span>`;
 const catTag=k=>`<span class="tag"><i class="zd zd-${ZONE[k]||'B'}"></i>${esc(CAT[k]||k)}</span>`;
 const stTag=s=>tag(ST_LABEL[s],s);
@@ -864,19 +873,20 @@ function vWrap(){const r=S.records[S.activeId];if(!r)return vSession();const t=r
   ${ST.ai?`<button class="btn sm" data-act="feedback" ${fb?'disabled':''}>${fb?'Reading…':r.feedback?'Ask again':'Ask for feedback'}</button>`:aiNudge('feedback')}</div></div></div></div>`}
 function vLibrary(){const L=UI.lib,all=recs().sort((a,b)=>lastTouch(b)-lastTouch(a));const cnt={all:all.length};for(const r of all){const s=status(r);cnt[s]=(cnt[s]||0)+1}
  const q=L.q.trim().toLowerCase();const list=all.filter(r=>(L.st==='all'||status(r)===L.st)&&(!L.cat||r.topic.cat===L.cat)&&(!q||[r.topic.title,r.topic.hook,r.notes,...Object.values(r.refl)].join(' ').toLowerCase().includes(q)));
- const sts=['all','shown','researching','awaiting','reflected','learnt','skipped'];
+ const sts=['all','later','shown','researching','awaiting','reflected','learnt','skipped'];
  return `<div class="wrap pad">${libTabs('library')}<h1 style="font-size:clamp(34px,4vw,50px)">My Library</h1><p class="mute" style="margin:10px 0 0">Every topic you have been shown, kept permanently. Open one to read your notes or revisit it.</p>
  <div class="ctrls"><input id="lib-q" type="search" data-f="lib-q" placeholder="Search titles, notes and reflections" value="${esc(L.q)}" aria-label="Search library"><select id="lib-cat" data-f="lib-cat" aria-label="Filter by subject"><option value="">All subjects</option>${CATS.map(([k,n])=>`<option value="${k}" ${L.cat===k?'selected':''}>${esc(n)}</option>`).join('')}</select></div>
  <div class="chips">${sts.map(s=>`<button class="chip" data-act="libst" data-v="${s}" aria-pressed="${L.st===s}">${s==='all'?'All':ST_LABEL[s]}<em>${cnt[s]||0}</em></button>`).join('')}</div>
  ${list.length?`<ul class="list">${list.map(rowHTML).join('')}</ul>`:`<p class="empty">${all.length?'Nothing matches these filters.':'Your library fills up as you draw topics.'}</p>`}</div>`}
 function vEntry(){const r=S.records[UI.viewId];if(!r)return vLibrary();const t=r.topic,st=status(r),p=r.pack;
- const act=st==='shown'||st==='skipped'?`<button class="btn pri" data-act="takerec" data-id="${esc(r.id)}">Take this topic now</button>`
+ const act=st==='later'?`<button class="btn pri" data-act="takerec" data-id="${esc(r.id)}">Take this topic now</button><button class="btn" data-act="unlater" data-id="${esc(r.id)}">Remove from read later</button>`
+  :st==='shown'||st==='skipped'?`<button class="btn pri" data-act="takerec" data-id="${esc(r.id)}">Take this topic now</button><button class="btn" data-act="later" data-id="${esc(r.id)}">Read later</button>`
   :st==='learnt'?`<button class="btn pri" data-act="revisit" data-id="${esc(r.id)}">Revisit this topic</button><button class="btn" data-act="reflect" data-id="${esc(r.id)}">Edit reflections</button>`
   :`<button class="btn pri" data-act="cont" data-id="${esc(r.id)}">Continue the session</button><button class="btn" data-act="reflect" data-id="${esc(r.id)}">Record what I learnt</button>`;
  const d=(l,v)=>v?`<div><span>${l}</span><b>${esc(v)}</b></div>`:'';const f=r.refl;
  return `<div class="wrap pad"><a class="back" href="#library">← My Library</a><h1 style="font-size:clamp(30px,4vw,48px);max-width:24ch;margin-bottom:12px">${esc(t.title)}</h1><div class="tags">${stTag(st)}${catTag(t.cat)}${tag(DIFF[t.diff])}${t.src==='ai'?tag('AI suggested'):''}</div>
  <p class="lede">${esc(t.hook)}</p>
- <div class="dates">${d('First shown',fdate(r.presentedAt))}${d('Taken',fdate(r.acceptedAt))}${d('Research time',taken(r)&&researchMs(r)?fmin(researchMs(r)):'')}${d('Reflected',fdate(r.reflectedAt||r.discussedAt))}${d('Quiz',r.quiz&&r.quiz.score!=null?r.quiz.score+' of '+r.quiz.qs.length:'')}${d('Learnt',fdate(r.learntAt))}${d('Confidence',r.confidence?r.confidence+'/5, '+CONF[r.confidence]:'')}${d('Revisits',r.revisits.length?String(r.revisits.length):'')}</div>
+ <div class="dates">${d('First shown',fdate(r.presentedAt))}${d('Saved for later',st==='later'?fdate(r.laterAt):'')}${d('Taken',fdate(r.acceptedAt))}${d('Research time',taken(r)&&researchMs(r)?fmin(researchMs(r)):'')}${d('Reflected',fdate(r.reflectedAt||r.discussedAt))}${d('Quiz',r.quiz&&r.quiz.score!=null?r.quiz.score+' of '+r.quiz.qs.length:'')}${d('Learnt',fdate(r.learntAt))}${d('Confidence',r.confidence?r.confidence+'/5, '+CONF[r.confidence]:'')}${d('Revisits',r.revisits.length?String(r.revisits.length):'')}</div>
  <div class="acts">${act}</div>
  <div class="cols" style="margin-top:34px"><div>${r.card?cardHTML(r.card,t):''}
   ${[['The most important thing I learned',f.learned],['Most surprising insight',f.surprising],['To bring up in conversation',f.convo],['In my own words',f.explain]].filter(x=>x[1]).map(x=>`<div class="sec" style="margin-top:26px"><h2 style="font-size:20px;margin-bottom:6px">${x[0]}</h2><p style="margin:0;white-space:pre-wrap">${esc(x[1])}</p></div>`).join('')}
@@ -1255,6 +1265,7 @@ const TRAITS=[
  ['wide','Wide angle','Ten subjects inside two weeks.','Ten subjects in two weeks. Generalists connect what specialists can’t.'],
  ['hyper','Hyperfocus','A session that ran past twice its plan.','Twice your planned time. When it clicks, it clicks.'],
  ['konami','Old school','Entered a cheat code from 1986.','Up, up, down, down. Some knowledge never leaves.'],
+ ['bookmarker','Saved for later','Put a topic on your read-later list.','Not now is not never. It will find its way back to you.'],
  ['night','Night shift','Started a topic between midnight and 5am.','Some ideas only turn up after midnight. This was one.'],
  ['tabs','Tab collector','Opened six sources on one topic.','Six sources on one topic. That’s not a mess, that’s a reading list.'],
  ['picky','Picky, in a good way','Passed five topics, then took one.','Five passes, then a yes. Interest can’t be forced, only found.'],
@@ -1338,7 +1349,7 @@ function vSession(){const r=S.records[S.activeId];
  <div class="cols"><div class="brief"><div class="vtog" role="tablist" aria-label="View"><button role="tab" aria-selected="${v==='sources'}" data-act="sview" data-v="sources">${kic('read')}Sources and plan</button><button role="tab" aria-selected="${v==='overview'}" data-act="sview" data-v="overview">${icon('spark')}AI overview</button></div>
   <div class="vpane" role="tabpanel">${v==='overview'?overviewHTML(r):sourcesHTML(r)}</div></div>
  <aside class="side" id="notes-panel"><label class="lab" for="notes">Research notes</label><textarea id="notes" data-f="notes" rows="13" placeholder="Claims, names, dates and where you found them. Anything that rhymes with a topic you\u2019ve done before?">${esc(r.notes)}</textarea><p class="mute small" id="notesState">${r.notes?'Saved.':'Notes save as you type.'}</p>${patternSideHTML(r)}
- <button class="btn hot wide" data-act="reflectgo">Done researching: reflect</button><button class="btn wide" data-act="reflect" data-id="${esc(r.id)}">Record what I learnt</button><button class="btn ghost wide" data-act="skiptopic" data-confirm="Retire this topic for good?">Skip this topic</button></aside></div></div>
+ <button class="btn hot wide" data-act="reflectgo">Done researching: reflect</button><button class="btn wide" data-act="reflect" data-id="${esc(r.id)}">Record what I learnt</button><button class="btn ghost wide" data-act="later" data-id="${esc(r.id)}">Save for later</button><button class="btn ghost wide" data-act="skiptopic" data-confirm="Retire this topic for good?">Skip this topic</button></aside></div></div>
  <div class="sbar" role="region" aria-label="Session controls"><span class="sdig" id="sdig">${clockText(r)}</span>${running?`<button class="btn sm" data-act="pause">Pause</button>`:`<button class="btn sm go" data-act="start">${elapsed(r)?'Resume':'Start'}</button>`}<a class="btn sm" href="#notes-panel" data-act="jumpnotes">Notes</a><button class="btn sm hot" data-act="reflectgo">Reflect</button></div></div>`}
 
 /* ---------- Ignition: the in-between screen while the outline is written ---------- */
@@ -1538,10 +1549,10 @@ function revealHTML(r){const t=r.topic;
  return `<article class="reveal z${zoneOf(t.cat)}" data-id="${esc(t.id)}" aria-live="polite">
   <button class="x" data-act="dismiss" aria-label="Close">${icon('close')}</button>
   <div class="reveal-art">${motif(t,{size:'card'})}</div>
-  <div class="reveal-body"><p class="meta"><span class="subj"><i class="zd zd-${zoneOf(t.cat)}"></i>${esc(CAT[t.cat])}</span><span>${esc(DIFF[t.diff])}</span>${t.src==='ai'?'<span>Suggested by your AI</span>':t.src==='batch'?'<span>This week’s research</span>':''}</p>
+  <div class="reveal-body"><p class="meta"><span class="subj"><i class="zd zd-${zoneOf(t.cat)}"></i>${esc(CAT[t.cat])}</span><span>${esc(DIFF[t.diff])}</span>${r.fromLater?'<span>From read later</span>':t.src==='ai'?'<span>Suggested by your AI</span>':t.src==='batch'?'<span>This week’s research</span>':''}</p>
   <h2>${esc(t.title)}</h2><p class="hook">${esc(t.hook)}</p>${tagChips(r)}
-  <div class="acts"><button class="btn pri" data-act="take" data-id="${esc(t.id)}">Take this one</button><button class="btn" data-act="pass" data-id="${esc(t.id)}">Show another</button></div>
-  <p class="fine">${(S.meta.passStreak||0)>=3?`Pass number ${S.meta.passStreak}. Interest can\u2019t be forced, only found. Keep going.`:'A topic you pass on leaves discovery but stays in your library.'}</p></div></article>`}
+  <div class="acts"><button class="btn pri" data-act="take" data-id="${esc(t.id)}">Take this one</button><button class="btn" data-act="pass" data-id="${esc(t.id)}">Show another</button><button class="btn ghost bm" data-act="later" data-id="${esc(t.id)}" aria-label="Save this topic to read later"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2h8v12l-4-3-4 3z"/></svg>Read later</button></div>
+  <p class="fine">${r.fromLater?'Back from your read-later list. Take it now, or show another and it stays saved.':(S.meta.passStreak||0)>=3?`Pass number ${S.meta.passStreak}. Interest can\u2019t be forced, only found. Keep going.`:'A topic you pass on leaves discovery but stays in your library.'}</p></div></article>`}
 function emptyHTML(){return `<div class="hero-in"><h1 class="hl">You’ve seen every topic here.</h1><p class="hero-sub">${refilling?`${esc(aiName())} is writing a fresh batch. Try again in a moment.`:ST.ai?`Ask ${esc(aiName())} for twenty new ones, checked against everything you’ve seen.`:'New topics arrive every Sunday. Connect an AI in Settings to get more right now.'}</p><div class="dock">${ST.ai?`<button class="fire" data-act="gen" ${refilling?'disabled':''}><span class="fire-core"></span><span>${refilling?'Writing…':'Get 20 new topics'}</span></button>`:`<button class="fire" data-act="aiopen" data-ctx="topics"><span class="fire-core"></span><span>Get new topics with free AI</span></button>`}<a class="btn dk" href="#library">Open my library</a></div></div>`}
 function renderHome(){const s=stats();const hr=new Date().getHours();document.body.classList.toggle('night',hr<5||hr>=23);
  const wall=$('#wall');if(wall&&!BRAIN)wall.innerHTML=CATS.map(([k,n])=>`<li data-cat="${k}" class="${s.ex[k]?'ex':''}"><button data-act="drawcat" data-cat="${k}">${esc(n)}</button></li>`).join('');
@@ -1828,7 +1839,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'theme':{S.settings.theme=b.dataset.v||THEMES[(THEMES.indexOf(S.settings.theme||'system')+1)%3];applyTheme();persist('core');render();break}
  case 'drawcat':{const c=b.dataset.cat;if(route()!=='home')location.hash='home';setTimeout(()=>onDraw(c),route()==='home'?0:120);scrollTo(0,0);break}
  case 'take':if(r){r.state='accepted';r.acceptedAt=now();S.activeId=r.id;UI.shownId=null;UI.sview='sources';traitsOnTake(r);persistRec(r);persist('core');genPack(r);ignite(r);location.hash='session'}break;
- case 'pass':if(r){r.state='skipped';r.skippedAt=now();S.meta.passStreak=(S.meta.passStreak||0)+1;const k=RS[r.id];if(k&&k.ctl)k.ctl.abort();persistRec(r);drawMode()}break;
+ case 'pass':if(r&&r.fromLater){toLater(r,true);const k=RS[r.id];if(k&&k.ctl)k.ctl.abort();drawMode();break}if(r){r.state='skipped';r.skippedAt=now();S.meta.passStreak=(S.meta.passStreak||0)+1;const k=RS[r.id];if(k&&k.ctl)k.ctl.abort();persistRec(r);drawMode()}break;
  case 'cont':if(r){S.activeId=r.id;persist('core');const s2=status(r);location.hash=(s2==='awaiting'||s2==='reflected')?'reflect':'session';if(!r.pack)genPack(r)}break;
  case 'reflectgo':if(r){if(!r.researchedAt)r.researchedAt=now();if(r.timer.run){r.timer.acc=elapsed(r);r.timer.run=null}persistRec(r);location.hash='reflect';if(ST.ai&&!r.quiz)makeQuiz(r)}break;
  case 'reflected':if(r){r.reflectedAt=r.reflectedAt?null:now();persistRec(r);render()}break;
@@ -1853,6 +1864,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'pause':if(r){r.timer.acc=elapsed(r);r.timer.run=null;persistRec(r);render()}break;
  case 'reset':if(r){r.timer={acc:0,run:null};r.minutes=null;persistRec(r);render()}break;
  case 'regen':if(r)genPack(r,true);break;
+ case 'later':if(r){const fromHero=UI.shownId===r.id;if(r.timer&&r.timer.run){r.timer.acc=elapsed(r);r.timer.run=null}toLater(r,false);if(S.activeId===r.id){S.activeId=null;persist('core')}
+   toast('Saved to read later. It will come back in a future draw, and it is in My Library.');unlock('bookmarker');
+   if(fromHero){UI.shownId=null;drawMode()}else if(route()==='session'){location.hash='home'}else render()}break;
+ case 'unlater':if(r){r.state=r.acceptedAt?'accepted':'skipped';r.laterAt=null;r.fromLater=false;persistRec(r);toast('Removed from read later.');render()}break;
  case 'skiptopic':if(r){if(r.timer.run){r.timer.acc=elapsed(r);r.timer.run=null}r.state='skipped';r.skippedAt=now();S.activeId=null;persistRec(r);persist('core');location.hash='home'}break;
  case 'close':closeDlg();break;
  case 'conf':if(r){const n=+b.dataset.n;r.confidence=r.confidence===n?0:n;persistRec(r);render()}break;

@@ -774,3 +774,13 @@ button.st{appearance:none;border:0;background:none;cursor:pointer;font-size:28px
 .egg{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translate(-50%,16px);z-index:85;display:flex;gap:10px;align-items:flex-start;max-width:min(520px,calc(100vw - 24px));padding:12px 16px;border-radius:16px;background:linear-gradient(135deg,#1d1450,#100c2b);color:var(--onnight);box-shadow:0 18px 40px -16px rgba(0,0,0,.6);font:500 14.5px/1.45 var(--read);opacity:0;visibility:hidden;transition:opacity .35s,transform .35s,visibility 0s linear .35s;pointer-events:none}
 .egg.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}.egg span:first-child{color:var(--zb);font-size:16px}
 @media (min-width:900px){.egg{bottom:28px}}
+
+/* Read later */
+.btn.bm{display:inline-flex;align-items:center;gap:7px}
+.btn.bm svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
+.tag.later{color:var(--hot,#f5b14c)}
+.reveal .acts{flex-wrap:wrap;row-gap:10px}
+.reveal .acts .btn{white-space:nowrap}
+.reveal .acts .btn.bm{padding-inline:10px}
+.btn.bm svg{width:15px;height:15px}
+.btn.bm svg{flex-shrink:0}
