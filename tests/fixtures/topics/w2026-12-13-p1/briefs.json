@@ -52,7 +52,60 @@
    ],
    "sources": [],
    "contemporary": false,
-   "dateNote": ""
+   "dateNote": "",
+   "materials": [
+    {
+     "kind": "read",
+     "title": "Stepwell",
+     "url": "https://en.wikipedia.org/wiki/Stepwell",
+     "site": "Wikipedia",
+     "minutes": 12,
+     "phase": "context",
+     "why": "The standard account.",
+     "covers": "Types, regions and history."
+    },
+    {
+     "kind": "watch",
+     "title": "Inside India's stepwells",
+     "url": "https://www.youtube.com/watch?v=fixture01",
+     "site": "YouTube",
+     "minutes": 9,
+     "phase": "investigate",
+     "why": "See the architecture.",
+     "covers": "Rani ki vav and Chand Baori on film."
+    },
+    {
+     "kind": "read",
+     "title": "Why the stepwells were abandoned",
+     "url": "https://www.example.org/stepwells-decline",
+     "site": "Example Review",
+     "minutes": 10,
+     "phase": "pushback",
+     "why": "The decline debate.",
+     "covers": "Argues piped water, not neglect, ended them."
+    }
+   ],
+   "overview": {
+    "summary": "Stepwells are wells or ponds reached by long flights of steps, built across western India from roughly the seventh century to store monsoon water through the dry season. Many were richly carved, funded by rulers and wealthy patrons, often women, and they served as cool public gathering places and shrines as well as water sources.",
+    "know": [
+     "They let people reach a falling water table.",
+     "Gujarat and Rajasthan hold the best-known examples.",
+     "Many fell out of use under colonial rule as piped water arrived."
+    ],
+    "timeline": [
+     {
+      "when": "11th century",
+      "what": "Rani ki vav built at Patan."
+     }
+    ],
+    "debates": [],
+    "terms": [
+     {
+      "term": "Vav",
+      "meaning": "Gujarati word for stepwell."
+     }
+    ]
+   }
   },
   "w20261213-can-carbon-markets-pay-for-forests-honestly": {
    "why": "Carbon offsets move billions of dollars and shape how companies claim net zero, yet investigations have questioned whether many credits represent real emission cuts, with consequences for forest communities.",

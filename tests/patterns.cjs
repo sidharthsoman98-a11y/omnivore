@@ -15,12 +15,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     // Free tier as seen in AI Studio: no search allowance for Gemini 3 and newer.
     if (search && /gemini-3/.test(model)) return r.fulfill({ status: 429, headers: H, body: JSON.stringify({ error: { code: 429, message: 'Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: ' + model, details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/search_grounding_requests', quotaId: 'SearchGroundingRequestsPerDayPerProject-FreeTier', quotaDimensions: { model }, quotaValue: '0' }] }] } }) });
     const prompt = body.contents[0].parts[0].text;
-    const reply = search ? { tags: ['Path dependence'], overview: { summary: 'Searched by ' + model + '.', know: ['k'], timeline: [], debates: [], terms: [] }, materials: [], questions: ['a?', 'b?', 'c?'], objectives: ['x', 'y', 'z'] }
+    const reply = prompt.includes('self-study plan') ? { tags: ['Path dependence'], overview: { summary: 'Searched by ' + model + '.', know: ['k'], timeline: [], debates: [], terms: [] }, materials: [], patterns: ['lockin', 'incentives'], questions: ['a?', 'b?', 'c?'], objectives: ['x', 'y', 'z'] }
       : prompt.includes('Fast first outline') ? { gist: 'g', tags: ['Lock-in'], outline: [], questions: [], terms: [], patterns: ['lockin', 'incentives'], minutes: 30 } : { ok: true, word: 'w' };
     return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }) });
   });
   await p.goto(B + '#settings/ai'); await p.waitForTimeout(1200);
   await p.fill('#ai-key', 'AQ.patternsTestKey000000000000'); await p.click('[data-act=aicheck]'); await p.waitForTimeout(500); await p.click('[data-act=aisave]'); await p.waitForTimeout(400);
+  await p.goto(B + '#settings/ai'); await p.waitForTimeout(400); await p.check('[data-f=set-aisearch]'); await p.waitForTimeout(200);
   // take two topics from different subjects
   const take = async id => { await p.evaluate(i => { const x = document.createElement('button'); x.dataset.act = 'takeid'; x.dataset.id = i; x.id = 'tk'; document.body.appendChild(x); }, id); await p.click('#tk'); await p.waitForTimeout(2200); await p.evaluate(() => { const t = document.getElementById('tk'); if (t) t.remove(); }); };
   await take('the-green-revolution-s-mixed-legacy-in-punjab');

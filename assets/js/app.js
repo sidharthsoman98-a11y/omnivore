@@ -425,6 +425,7 @@ function offlinePack(t){const q=t.title.replace(/\?$/,'');return {offline:true,w
  terms:[],sources:['An encyclopaedia overview for the timeline and key names','A long-form explainer from a reputable newspaper or magazine','A lecture or talk by a recognised academic in the field'],contemporary:false,dateNote:''}}
 async function genPack(r,force){
  if(!r.pack&&r.topic.batchId){genBusy.add(r.id);const bp=await fetchBrief(r.topic);genBusy.delete(r.id);if(bp)r.pack=bp}
+ if(r.topic.batchId&&!packDone(r)){const raw=CATALOG.briefs[r.topic.batchId]&&CATALOG.briefs[r.topic.batchId][r.id];if(raw&&Array.isArray(raw.materials)&&raw.overview)applyPack(r,raw,{by:'OMNIVORE library',library:true,at:(CATALOG.batches[r.topic.batchId]||{}).createdAt})}
  if(!r.pack)r.pack=offlinePack(r.topic);
  if(force&&ST.ai){r.research=null;UI.landed=null;runDeep(r,true)}
  persistRec(r);prepTopic(r,true);render()}
@@ -825,7 +826,7 @@ Reply with only JSON:
 "patterns":["1 to 3 ids from this list that best describe the topic's underlying structure: ${PATTERNS.map(p=>p[0]+' ('+p[1]+')').join(', ')}"],
 "minutes":60}
 outline has 4 sections in this order: background, the core idea, the debate, why it matters now. minutes is 30, 60, 90 or 120: the time a curious adult needs for a solid first understanding.`}
-function deepPrompt(r){const t=r.topic,M=planMin(r),q=x=>Math.round(M*x);return `Use web search. Build a ${M}-minute self-study plan and overview on this topic for a curious adult who wants to understand it well enough to discuss it with a well-read friend.
+function deepPrompt(r,live){const t=r.topic,M=planMin(r),q=x=>Math.round(M*x);return `${live?'Use web search.':'Work from what you know; do not invent anything. Only include a link if you are confident that exact page exists (for example the Wikipedia article, an official site, a well-known publication, or a YouTube video you know well); every link will be checked and dead ones dropped.'} Build a ${M}-minute self-study plan and overview on this topic for a curious adult who wants to understand it well enough to discuss it with a well-read friend.
 Topic: "${t.title}"
 Category: ${CAT[t.cat]}. Difficulty: ${DIFF[t.diff]}. Context: ${t.hook}
 
@@ -843,11 +844,14 @@ Reply with only JSON, no text before or after:
 "materials":[{"kind":"watch|read|listen","title":"exact published title","url":"https://...","site":"publisher or channel","minutes":12,"phase":"context|investigate|pushback|consolidate","why":"what it gives you, one line","covers":"one sentence on what the source itself says"}],
 "questions":["4 research questions; one asks for the strongest counter-argument; one asks for a concrete case"],
 "objectives":["3, each starting with a verb"],
-"contemporary":false,"dateNote":""}`}
+"contemporary":false,"dateNote":""}
+Also include "patterns": 1 to 3 ids from this list that best describe the topic's underlying structure: ${PATTERNS.map(p=>p[0]+' ('+p[1]+')').join(', ')}.`}
 
 /* Running the two passes */
 /* Model fallback: if one model's quota is used up, use the other one (they have separate limits). */
-const AIBLOCK={};const blocked=m=>AIBLOCK[m]&&AIBLOCK[m]>now();
+const AIBLOCK=(()=>{try{const o=JSON.parse(localStorage.getItem('omni-aiblock')||'{}');for(const k in o)if(!(o[k]>Date.now()))delete o[k];return o}catch(e){return {}}})();
+const blocked=m=>AIBLOCK[m]&&AIBLOCK[m]>now();
+const block=(m,until)=>{AIBLOCK[m]=until;try{localStorage.setItem('omni-aiblock',JSON.stringify(AIBLOCK))}catch(e){}};
 const nextReset=()=>{const d=new Date(),la=new Date(d.toLocaleString('en-US',{timeZone:'America/Los_Angeles'})),off=d-la,m=new Date(la);m.setHours(24,0,0,0);return m.getTime()+off};
 /* Web search goes only to models allowed to search. On Gemini's free tier, Gemini 3 and newer have no search allowance, while Gemini 2.x does. */
 function searchModels(c){const all=c.models||[],main=c.model,fast=c.fast||c.model;let list=[main,fast];
@@ -856,9 +860,9 @@ function searchModels(c){const all=c.models||[],main=c.model,fast=c.fast||c.mode
 async function askSearch(prompt,signal){const c=aiCfg(),key=S.secrets[c.provider];let last;
  for(const model of searchModels(c)){try{const out=await complete(c.provider,key,model,prompt,{mode:'search',signal});ST.aiState='ready';return Object.assign(typeof out==='string'?{text:out}:out,{model,searched:true})}
   catch(e){last=e;if(e.code==='cancelled'||e.code==='bad_key')throw e;
-   if(['no_free_quota','search_quota','quota_day'].includes(e.code)){AIBLOCK['search:'+model]=nextReset();continue}
-   if(e.code==='rate_minute'){AIBLOCK['search:'+model]=now()+90e3;continue}
-   if(e.code==='bad_request'||e.code==='model'){AIBLOCK['search:'+model]=nextReset();continue}
+   if(['no_free_quota','search_quota','quota_day'].includes(e.code)){block('search:'+model,nextReset());continue}
+   if(e.code==='rate_minute'){block('search:'+model,now()+90e3);continue}
+   if(e.code==='bad_request'||e.code==='model'){block('search:'+model,nextReset());continue}
    throw e}}
  // No model can search right now: write the plan from the model's own knowledge. Every link is still checked.
  const out=await askTier(prompt,'main','normal',signal);return {text:typeof out==='string'?out:out.text,sources:[],searched:false,why:last&&last.message}}
@@ -867,8 +871,8 @@ async function askTier(prompt,tier,mode,signal){if(!ST.ai)throw new AIError('una
  const order=[first,second].filter((m,i,a)=>m&&a.indexOf(m)===i).sort((a,b)=>blocked(a)-blocked(b));
  let last;for(const model of order){for(const md of mode==='search'&&blocked('search:'+model)?['normal']:[mode]){
   try{const out=await complete(c.provider,key,model,prompt,{mode:md,signal});ST.aiState='ready';return out}
-  catch(e){last=e;if(e.code==='quota_day'||e.code==='no_free_quota'){AIBLOCK[model]=e.code==='quota_day'?nextReset():now()+864e5;break}
-   if(e.code==='search_quota'){AIBLOCK['search:'+model]=nextReset();try{const out=await complete(c.provider,key,model,prompt,{mode:'normal',signal});return out}catch(e2){last=e2}}
+  catch(e){last=e;if(e.code==='quota_day'||e.code==='no_free_quota'){block(model,e.code==='quota_day'?nextReset():now()+864e5);break}
+   if(e.code==='search_quota'){block('search:'+model,nextReset());try{const out=await complete(c.provider,key,model,prompt,{mode:'normal',signal});return out}catch(e2){last=e2}}
    if(e.code==='rate_minute'&&order.length>1)break;
    throw e}}}
  throw last}
@@ -893,8 +897,8 @@ function fitPlan(mats,M){const order=m=>PHKEY.indexOf(m.phase);mats.sort((a,b)=>
 async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep;if(r.research&&r.research.state==='done'&&!force)return;
  k.ctl=new AbortController();k.step='search';k.start=now();k.found=0;k.kept=0;refreshTopic(r);
  k.deep=(async()=>{try{
-  if(k.quick)await Promise.race([k.quick,wait(4000)]);
-  const res=await askTier(deepPrompt(r),'main','search',k.ctl.signal);const txt=typeof res==='string'?res:res.text;const v=parseJSON(txt);
+  const live=!!aiCfg().search;k.live=live;
+  const res=await Promise.race([askTier(deepPrompt(r,live),'main',live?'search':'quick',k.ctl.signal),wait(live?120000:45000).then(()=>{k.ctl.abort();throw new AIError('timeout','The AI took too long, so the library plan stays in place.')})]);const txt=typeof res==='string'?res:res.text;const v=parseJSON(txt);
   let mats=cleanMaterials(v.materials);const extra=((res&&res.sources)||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,6);
   k.step='check';k.found=mats.length;refreshTopic(r);
   const by=await checkLinks([...mats.map(m=>m.url),...(mats.length<4?extra.map(s=>s.url):[])].slice(0,16));
@@ -905,18 +909,29 @@ async function runDeep(r,force){const k=rs(r.id);if(!ST.ai||k.deep)return k.deep
   k.kept=mats.length;
   if(mats.length<3&&r.wiki)mats=mats.concat(baseMaterials(r).filter(b=>b.src==='wiki'&&!mats.some(m=>m.url===b.url)));
   r.materials=fitPlan(mats,planMin(r));r.overview=cleanOverview(v.overview);r.overview.at=now();r.overview.by=aiName();
-  const tg=cleanTags(v.tags);if(tg.length)r.tags=tg;
+  const tg=cleanTags(v.tags);if(tg.length)r.tags=tg;if(Array.isArray(v.patterns)&&v.patterns.length)r.patAI=v.patterns.filter(p=>PAT[p]).slice(0,3);
   if(!r.pack||r.pack.offline||r.pack.quick||r.pack.by==='ai'||r.pack.by==='claude'){const p=cleanPack(Object.assign({why:(r.quick&&r.quick.gist)||(r.pack&&r.pack.why)},v,{searches:(r.pack&&r.pack.searches)||[],sources:[]}),r.topic,'ai');if(!p.offline)r.pack=p}
-  k.tries=0;r.research={state:'done',at:now(),by:aiName(),found:k.found,kept:k.kept,checked:!!by,searched:res.searched!==false,model:res.model||''};persistRec(r);landed(r)}
- catch(e){k.err=e;if(e&&(e.code==='rate_minute'||e.code==='busy'||e.code==='timeout')&&(k.tries||0)<3){k.tries=(k.tries||0)+1;const ms=Math.max(30,Math.min(90,(e.retryAfter||40)+5))*1000;r.research={state:'waiting',until:now()+ms,msg:aiMsg(e)};clearTimeout(k.retryT);k.retryT=setTimeout(()=>{if(S.records[r.id]&&r.research&&r.research.state==='waiting')runDeep(r,true)},ms)}
-  else if(!(e&&e.code==='cancelled'))r.research={state:'error',at:now(),msg:aiMsg(e)};refreshTopic(r)}
+  k.tries=0;r.research={state:'done',at:now(),by:aiName(),found:k.found,kept:k.kept,checked:!!by,searched:!!res.searched,model:res.model||''};persistRec(r);sharePack(r);landed(r)}
+ catch(e){k.err=e;if(!(e&&e.code==='cancelled'))r.research={state:'error',at:now(),msg:aiMsg(e)};refreshTopic(r)}
  finally{k.deep=null;k.step=null;refreshTopic(r)}})();return k.deep}
+/* Shared research: once anyone has researched a topic, everyone opens the checked plan instantly. */
+const ago=t=>{const d=Math.round((now()-(t||now()))/DAY);return d<1?'today':d<2?'yesterday':d<30?d+' days ago':'a while ago'};
+const packDone=r=>r.research&&r.research.state==='done';
+async function loadShared(r){if(packDone(r))return true;let j;try{const x=await fetch('/api/packs?id='+encodeURIComponent(r.id),{credentials:'omit',headers:{'X-Omni':'1'}});if(!x.ok)return false;j=await x.json()}catch(e){return false}
+ const p=j&&j.pack;if(!p||!Array.isArray(p.materials)||!S.records[r.id]||packDone(r))return !!packDone(r);
+ applyPack(r,p,{by:p.by||'AI',shared:true,at:p.at});return true}
+function applyPack(r,p,meta){const mats=cleanMaterials(p.materials).map((m,i)=>Object.assign(m,{ok:p.materials[i]&&p.materials[i].ok===true?true:'maybe'}));if(mats.length<2)return;
+ r.materials=fitPlan(mats,planMin(r));r.overview=cleanOverview(p.overview||{});r.overview.at=meta.at||now();r.overview.by=meta.by;const tg=cleanTags(p.tags);if(tg.length)r.tags=tg;
+ r.research={state:'done',at:meta.at||now(),by:meta.by,found:mats.length,kept:mats.length,checked:true,searched:!!p.searched,shared:!!meta.shared,library:!!meta.library};persistRec(r);verifyPack(r);if(S.activeId===r.id&&taken(r))setTimeout(()=>landed(r),0);else refreshTopic(r)}
+async function verifyPack(r){const todo=(r.materials||[]).filter(m=>!m.search&&m.ok!==true);if(!todo.length)return;const by=await checkLinks(todo.map(m=>m.url));if(!by||!S.records[r.id])return;
+ r.materials=r.materials.filter(m=>{const c=by[m.url];if(!c||m.search)return true;if(c.ok===false)return false;m.ok=c.ok===true?true:'maybe';if(c.kind==='video'&&c.minutes)m.minutes=Math.min(120,c.minutes);return true});persistRec(r);refreshTopic(r)}
+function sharePack(r){if(!ACC.on||!r.materials||r.materials.length<2)return;const pack={materials:r.materials.filter(m=>!m.search).map(m=>({kind:m.kind,title:m.title,url:m.url,site:m.site,minutes:m.minutes,phase:m.phase,why:m.why,covers:m.covers,ok:m.ok===true,paywall:!!m.paywall})),overview:r.overview,tags:r.tags,by:aiName(),searched:!!(r.research&&r.research.searched)};
+ fetch('/api/packs',{method:'PUT',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Omni':'1'},body:JSON.stringify({id:r.id,pack})}).catch(()=>{})}
 /** Everything a topic needs, started as early as possible: on reveal (prefetch) and on take. */
 function prepTopic(r,full){
  clearTimeout(UI.dwellT);if(!full&&ST.ai&&!r.quick){UI.dwellT=setTimeout(()=>{if(UI.shownId===r.id&&S.records[r.id]&&S.records[r.id].state==='presented')runQuick(r)},2500)}
  wikiFor(r.topic).then(w=>{if(!w||!S.records[r.id])return;r.wiki=w;if(!(r.tags||[]).length)r.tags=wikiTags(w);if(!(r.materials||[]).length)r.materials=baseMaterials(r);persistRec(r);refreshTopic(r)});
- if(full&&ST.ai)runQuick(r);
- if(full&&ST.ai&&!(r.research&&r.research.state==='done'))runDeep(r)}
+ if(full&&!packDone(r)){const k=rs(r.id);if(k.prep)return;k.prep=loadShared(r).then(ok=>{k.prep=null;if(!ok&&ST.ai&&!packDone(r))runDeep(r)})}}
 function landed(r){UI.landed=r.id;UI.fresh=new Set(['sources','overview']);clearTimeout(UI.landT);UI.landT=setTimeout(()=>{if(UI.landed===r.id){UI.landed=null;UI.fresh=null;const el=$('#rail');if(el){el.classList.add('out');setTimeout(()=>updateRail(r),400)}}},14000);
  if(route()==='session'&&S.activeId===r.id)render();
  else toast(`${aiName()} finished researching “${r.topic.title.slice(0,50)}”. ${r.research.kept} sources checked and ready.`)}
@@ -985,9 +1000,9 @@ const KICON={watch:'<path d="M5 6.5h14v11H5z"/><path d="M10.5 9.5v5l4-2.5z"/>',r
 const kic=k=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">${KICON[k]||KICON.read}</svg>`;
 function updateRail(r){const el=$('#rail');if(!el)return;el.outerHTML=railHTML(r)}
 function railHTML(r){const k=RS[r.id]||{};
- if(k.deep){const sec=Math.floor((now()-(k.start||now()))/1000);const step=k.step==='check'?`Checking ${k.found} links`:sec<12?'Searching the web':sec<35?'Reading what it found':'Writing your overview';
+ if(k.deep){const sec=Math.floor((now()-(k.start||now()))/1000);const step=k.step==='check'?`Checking ${k.found} links`:k.live?(sec<12?'Searching the web':sec<35?'Reading what it found':'Writing your overview'):(sec<5?'Thinking it through':'Writing your plan');
   return `<div class="rail" id="rail" aria-live="polite"><span class="rail-pulse" aria-hidden="true"></span><span class="rail-txt"><b>${esc(aiName())} is researching</b><span>${step}. ${esc(k.line||(k.line=VOICE.pick(k.step==='check'?'check':'deep')))}</span></span><span class="rail-t">${Math.floor(sec/60)}:${pad2(sec%60)}</span></div>`}
- if(UI.landed===r.id&&r.research&&r.research.state==='done')return `<div class="rail done" id="rail" role="status"><span class="rail-ok" aria-hidden="true">${icon('check')}</span><span class="rail-txt"><b>${esc(r.research.by||aiName())} finished the deep read</b><span>${r.research.kept} source${r.research.kept===1?'':'s'} ${r.research.checked?'checked and kept':'found'}, overview written${r.research.searched===false?' from its own knowledge, as live web search isn\u2019t in your plan for these models':''}. Nothing you wrote was touched.</span></span><button class="btn sm" data-act="landedok">Got it</button></div>`;
+ if(UI.landed===r.id&&r.research&&r.research.state==='done')return `<div class="rail done" id="rail" role="status"><span class="rail-ok" aria-hidden="true">${icon('check')}</span><span class="rail-txt"><b>${r.research.shared||r.research.library?'Research ready':esc(r.research.by||aiName())+' finished the research'}</b><span>${r.research.library?`This topic came with its research done: ${r.research.kept} sources and an overview, ready the moment you opened it.`:r.research.shared?`Someone in your circle researched this topic ${esc(ago(r.research.at))}, so it opened instantly: ${r.research.kept} checked sources and an overview.`:`${r.research.kept} source${r.research.kept===1?'':'s'} ${r.research.checked?'checked and kept':'found'}, overview written. Nothing you wrote was touched.`}</span></span><button class="btn sm" data-act="landedok">Got it</button></div>`;
  if(r.research&&r.research.state==='waiting'){const sec=Math.max(0,Math.round((r.research.until-now())/1000));return `<div class="rail" id="rail" aria-live="polite"><span class="rail-pulse wait" aria-hidden="true"></span><span class="rail-txt"><b>Waiting for ${esc(aiName())}\u2019s per-minute limit</b><span>Free plans allow only a few requests a minute. The deep read tries again by itself; your page keeps working meanwhile.</span></span><span class="rail-t">${Math.floor(sec/60)}:${pad2(sec%60)}</span><button class="btn sm" data-act="deepgo">Try now</button></div>`}
  if(r.research&&r.research.state==='error')return `<div class="rail err" id="rail"><span class="rail-txt"><b>The deep read didn’t finish</b><span>${esc(r.research.msg||'')}</span></span><button class="btn sm" data-act="deepgo">Try again</button></div>`;
  return '<div id="rail" hidden></div>'}
@@ -1019,6 +1034,7 @@ function overviewHTML(r){const o=r.overview,q=r.quick,w=r.wiki,k=RS[r.id]||{},fr
   ${k.deep?`<p class="mute small">This is the quick outline. The full overview, built from checked sources, lands here when the deep read finishes.</p>`:''}</section>${wiki}`;
  return `${ST.ai?(k.deep||k.quick?`<p class="loading">${esc(VOICE.pick('quick'))}</p>`:''):aiNudge('brief')}${wiki||(ST.ai?'':'<p class="mute">The AI overview summarises every source in your plan. Without AI, the Wikipedia summary appears here when it loads.</p>')}`}
 function vSession(){const r=S.records[S.activeId];
+ if(r&&taken(r)&&!packDone(r)&&!(r.research&&r.research.state==='error')){UI.kicked=UI.kicked||new Set();if(!UI.kicked.has(r.id)){UI.kicked.add(r.id);setTimeout(()=>prepTopic(r,true),0)}}
  if(!r||!taken(r))return `<div class="wrap pad blank"><h1>No topic in progress</h1><p class="mute">Fire one from the home screen, or reopen one from your library.</p><div class="acts"><button class="btn pri" data-act="draw">Fire a topic</button><a class="btn" href="#library">Open my library</a></div></div>`;
  const t=r.topic,running=!!r.timer.run,M=planMin(r),P=phasesFor(r),v=UI.sview||'sources';
  return `<div class="sess z${zoneOf(t.cat)}"><header class="sesshero"><div class="sh-art">${motif(t,{size:'hero'})}</div><div class="wrap sh-in">
@@ -1300,6 +1316,7 @@ function aiHealthHTML(){const c=aiCfg(),today=new Date().toDateString(),L=AILOG.
  const by={};L.forEach(x=>{const k=x.model||'(listing models)';by[k]=by[k]||{n:0,bad:0};by[k].n++;if(x.code)by[k].bad++});
  const lastBad=AILOG.find(x=>x.code&&x.code!=='cancelled');const bl=Object.keys(AIBLOCK).filter(blocked);
  return `<div class="aihealth"><h3 class="ai-h">How your AI is doing</h3>
+ <label class="ck"><input type="checkbox" data-f="set-aisearch" ${c.search?'checked':''}><span><b>Live web search</b> Finds newer sources but takes one to three minutes, and Gemini\u2019s free plan doesn\u2019t include it for Gemini 3 and newer. Off: research takes seconds and every link is still checked.</span></label>
  <p class="mute small">Main model for research plans: <b>${esc(c.model)}</b>. Quick model for outlines, quizzes and feedback: <b>${esc(c.fast||c.model)}</b>. If one hits its limit, OMNIVORE switches to the other.</p>
  ${Object.keys(by).length?`<table class="ahtab"><thead><tr><th>Model</th><th>Requests today on this device</th><th>Refused</th></tr></thead><tbody>${Object.entries(by).map(([m,v])=>`<tr><td>${esc(m)}</td><td>${v.n}</td><td>${v.bad||''}</td></tr>`).join('')}</tbody></table>`:'<p class="mute small">No requests yet today on this device.</p>'}
  ${bl.length?`<p class="note">Paused until the limit resets: ${bl.map(m=>esc(m.replace('search:','web search on '))).join(', ')}.</p>`:''}
@@ -1637,6 +1654,7 @@ document.addEventListener('input',e=>{const el=e.target,f=el.dataset&&el.dataset
  else if(f==='ai-key'){UI.aiDraft.key=el.value;if(UI.aiDraft.models){UI.aiDraft.models=null;UI.aiDraft.model='';rerender()}else if(UI.aiDraft.err){UI.aiDraft.err='';}}
  else if(f==='ai-model'){UI.aiDraft.model=el.value}
  else if(f==='codeack'&&UI.sheet){UI.sheet.data.ack=el.checked;const bt=$('[data-act=codedone]');if(bt)bt.disabled=!el.checked}
+ else if(f==='set-aisearch'){aiCfg().search=el.checked;persist();render()}
  else if(f==='cmp-pick'){const rr=S.records[S.activeId];if(rr&&el.value){const v=el.value;el.value='';openSheet('cmp',{a:rr.id,b:v,pattern:'',same:'',breaks:''})}}
  else if(f==='browse-q'){UI.browse.q=el.value;UI.browse.n=40;later('bq',render,250)}
  else if(f==='browse-cat'){UI.browse.cat=el.value;UI.browse.n=40;render()}

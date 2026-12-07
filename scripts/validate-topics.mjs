@@ -83,6 +83,14 @@ for (const p of parts) {
     if (!Array.isArray(br.terms) || br.terms.length < 4 || br.terms.length > 6 || br.terms.some(x => !x || !x.term || words(x.hint) > 10)) E(at, 'brief needs 4 to 6 terms with hints of at most 10 words');
     for (const s of br.sources || []) if (s.url && !/^https:\/\//.test(s.url)) E(at, `source url must be https: ${s.url}`);
     if (typeof br.contemporary !== 'boolean') E(at, 'contemporary must be true or false');
+    if (br.materials != null || br.overview != null) { // optional ready-made research
+      const mats = Array.isArray(br.materials) ? br.materials : [];
+      if (mats.length < 3 || mats.length > 8) E(at, 'materials, when given, need 3 to 8 items');
+      for (const m of mats) { if (!m || !/^https:\/\//.test(m.url || '')) E(at, `material url must be https: ${m && m.url}`); if (!['watch', 'read', 'listen'].includes(m && m.kind)) E(at, 'material kind must be watch, read or listen'); if (!['context', 'investigate', 'pushback', 'consolidate'].includes(m && m.phase)) E(at, 'material phase is invalid'); if (!(m && m.minutes >= 1 && m.minutes <= 180)) E(at, 'material minutes must be 1 to 180'); }
+      if (!mats.some(m => m && m.kind === 'watch')) W(at, 'no video in materials');
+      const o = br.overview || {}; if (!o.summary || words(o.summary) < 40) E(at, 'overview needs a summary of at least 40 words');
+      if (!Array.isArray(o.know) || o.know.length < 3) E(at, 'overview needs at least 3 points in know');
+    }
     if (br.contemporary && !br.dateNote) E(at, 'contemporary topics need a dateNote');
     const text = JSON.stringify([t, br]);
     if (/—/.test(text)) E(at, 'contains an em dash');

@@ -7,6 +7,7 @@ import { memRedis } from './memredis.js';
 import auth from '../api/auth.js';
 import vault from '../api/vault.js';
 import links from '../api/links.js';
+import packs from '../api/packs.js';
 import { setChecker } from '../server/linkcheck.js';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -29,7 +30,7 @@ export function start(port = 8787, opts = {}) {
       const chunks = []; for await (const c of req) chunks.push(c);
       const raw = Buffer.concat(chunks).toString();
       try { req.body = raw && String(req.headers['content-type'] || '').includes('json') ? JSON.parse(raw) : raw; } catch { req.body = raw; }
-      const h = { '/api/auth': auth, '/api/vault': vault, '/api/links': links }[u.pathname];
+      const h = { '/api/auth': auth, '/api/vault': vault, '/api/links': links, '/api/packs': packs }[u.pathname];
       if (!h) { res.statusCode = 404; return res.end('{}'); }
       // Local http: drop the Secure attribute requirement is not needed on localhost in Chromium.
       return h(req, res);

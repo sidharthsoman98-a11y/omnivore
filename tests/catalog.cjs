@@ -26,7 +26,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
     const model = u.split('/models/')[1].split(':')[0], body = JSON.parse(r.request().postData() || '{}'); ai.push(model + (body.tools ? ' search' : ''));
     if (model === 'gemini-2.5-flash') return r.fulfill({ status: 429, headers: H, body: JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'You exceeded your current quota, please check your plan and billing details.', details: [{ '@type': 'type.googleapis.com/google.rpc.QuotaFailure', violations: [{ quotaMetric: 'generativelanguage.googleapis.com/generate_content_free_tier_requests', quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier', quotaDimensions: { model: 'gemini-2.5-flash', location: 'global' }, quotaValue: '250' }] }] } }) });
     const prompt = body.contents[0].parts[0].text;
-    const reply = body.tools ? { tags: ['Stepwell', 'Rani ki vav'], overview: { summary: 'Deep pass written by the fallback model.', know: ['k'], timeline: [], debates: [], terms: [] }, materials: [{ kind: 'read', title: 'Stepwell', url: 'https://en.wikipedia.org/wiki/Stepwell', site: 'Wikipedia', minutes: 10, phase: 'context', why: 'w', covers: 'c' }], questions: ['a?', 'b?', 'c?'], objectives: ['x', 'y', 'z'] }
+    const reply = prompt.includes('self-study plan') ? { tags: ['Stepwell', 'Rani ki vav'], overview: { summary: 'Deep pass written by the fallback model.', know: ['k'], timeline: [], debates: [], terms: [] }, materials: [{ kind: 'read', title: 'Stepwell', url: 'https://en.wikipedia.org/wiki/Stepwell', site: 'Wikipedia', minutes: 10, phase: 'context', why: 'w', covers: 'c' }], questions: ['a?', 'b?', 'c?'], objectives: ['x', 'y', 'z'] }
       : prompt.includes('Fast first outline') ? { gist: 'g', tags: ['Stepwell'], outline: [], questions: [], terms: [], minutes: 30 } : { ok: true, word: 'vav' };
     return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }) });
   });
@@ -49,9 +49,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) process
   const tags = await p.$$eval('.sesshero .kw li', l => l.map(x => x.textContent)); ok(tags.includes('Stepwell') || tags.includes('Carbon offsets'), 'tags shipped with the topic are used: ' + tags.join(', '));
   ok(wiki.some(u => /srsearch=(Stepwell|Carbon offsets and credits)/.test(u)), 'curated Wikipedia title used for lookup');
   ok((await p.textContent('#rail').catch(() => '')).match(/finished/) || (await p.textContent('.vpane')).length > 0, 'session rendered');
+  await p.evaluate(() => { const x = document.createElement('button'); x.dataset.act = 'takeid'; x.dataset.id = 'why-upi-became-a-global-payments-case-study'; document.body.appendChild(x); x.click(); x.remove(); }); await p.waitForTimeout(6000);
   await p.click('[data-act=sview][data-v=overview]'); await p.waitForTimeout(300);
   ok((await p.textContent('.vpane')).includes('fallback model'), 'deep research fell back to the other model after a daily-limit error');
-  ok(ai.includes('gemini-2.5-flash search') && ai.includes('gemini-2.5-flash-lite search'), 'tried main, then the quick model: ' + ai.join(' | '));
+  ok(ai.includes('gemini-2.5-flash') && ai.includes('gemini-2.5-flash-lite'), 'tried main, then the quick model: ' + ai.join(' | '));
   await p.goto(B + '#settings/ai'); await p.waitForTimeout(400);
   const health = await p.textContent('.aihealth'); ok(/daily request limit/.test(health) && /Paused until the limit resets/.test(health), 'AI health panel explains the limit');
   await p.screenshot({ path: OUT + 'health.png', fullPage: true });

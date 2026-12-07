@@ -111,8 +111,9 @@ async function call(provider, url, init, timeoutMs = 90000, outerSignal, model) 
     try { const j = await once(provider, url, init, timeoutMs, outerSignal, model); rec(provider, model, t0, ''); return j; }
     catch (e) {
       rec(provider, model, t0, e.code, e.message);
-      const wait = e.code === 'rate_minute' ? Math.max(4, e.retryAfter || 20) : e.code === 'busy' ? 3 : 0;
-      if (attempt === 0 && wait && wait <= 35) { released = true; done(); await sleep(wait * 1000, outerSignal); continue; }
+      // Only short waits here: longer limits are handled by switching models, never by making you wait.
+      const wait = e.code === 'rate_minute' ? (e.retryAfter || 99) : e.code === 'busy' ? 3 : 0;
+      if (attempt === 0 && wait && wait <= 8) { released = true; done(); await sleep(wait * 1000, outerSignal); continue; }
       throw e;
     } finally { if (!released) done(); }
   }

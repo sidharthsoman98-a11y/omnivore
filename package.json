@@ -5,6 +5,6 @@
   "description": "OMNIVORE: curiosity without a curriculum. Static app plus two Vercel functions for encrypted accounts.",
   "engines": { "node": ">=20" },
   "scripts": {
-    "test": "node tests/api.test.js && node tests/crypto.test.js && node tests/links.test.js && node tests/ai.test.js && node tests/topics.test.js"
+    "test": "node tests/api.test.js && node tests/crypto.test.js && node tests/links.test.js && node tests/ai.test.js && node tests/topics.test.js && node tests/packs.test.js"
   }
 }

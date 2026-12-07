@@ -17,7 +17,7 @@ async function mocks(page, log) {
     if (u.includes('/models?')) return r.fulfill({ status: 200, headers: H, body: JSON.stringify({ models: [{ name: 'models/gemini-2.5-pro', displayName: 'Gemini 2.5 Pro', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] }, { name: 'models/gemini-2.5-flash-lite', displayName: 'Gemini 2.5 Flash-Lite', supportedGenerationMethods: ['generateContent'] }] }) });
     const body = JSON.parse(r.request().postData() || '{}'), prompt = body.contents?.[0]?.parts?.[0]?.text || '', model = u.split('/models/')[1].split(':')[0];
     let reply = [], delay = 300;
-    if (body.tools && body.tools.some(t => t.google_search)) { reply = DEEP; delay = 2500; log.push('deep ' + model); }
+    if (prompt.includes('self-study plan')) { reply = DEEP; delay = 2500; log.push('deep ' + model); }
     else if (prompt.includes('Fast first outline')) { reply = QUICK; log.push('quick ' + model + ' ' + JSON.stringify(body.generationConfig?.thinkingConfig || {})); }
     else if (prompt.includes('"word"')) reply = { ok: true, word: 'serendipity' };
     else log.push('other ' + model);
