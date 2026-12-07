@@ -1543,7 +1543,7 @@ function heroHTML(s){const u=unseen().length,cur=currentRec();
   ${cur?`<button class="resume" data-act="cont" data-id="${esc(cur.id)}"><span class="zd zd-${zoneOf(cur.topic.cat)}"></span><span>Continue <b>${esc(cur.topic.title)}</b>${elapsed(cur)?`, ${fmin(elapsed(cur))} in`:''}</span></button>`:''}
   <p class="hero-note">${!ST.loaded?'Opening your archive…':`${(()=>{const fw=freshWeek();return fw&&fw.total?`${fw.total} new topics arrived ${new Date(fw.at).toLocaleDateString('en-GB',{weekday:'long'})}. `:''})()}${u} topics waiting across ${CATS.length} subjects. Tap a region of the brain to draw from it.`}</p>
   ${ACC.on&&!ST.ai&&aiTipsOn()?`<p class="hero-acct hero-ai">${icon('spark')}<span>Briefs are starter versions for now. <button class="lnkbtn" data-act="aiopen" data-ctx="home">Add free AI</button> for full ones.</span></p>`:''}
-  ${!ACC.on&&ST.storage?`<p class="hero-acct">Using this browser only. <button class="lnkbtn" data-act="signup">Create an account</button> to keep your notes encrypted and on every device, or <button class="lnkbtn" data-act="signin">sign in</button>.</p>`:''}
+  ${!ACC.on&&ST.storage?`<p class="hero-acct">Using this browser only. <button class="lnkbtn" data-act="signup">Create an account</button> to keep your notes encrypted and on every device, or <span class="nw"><button class="lnkbtn" data-act="signin">sign in</button>.</span></p>`:''}
  </div>`}
 function revealHTML(r){const t=r.topic;
  return `<article class="reveal z${zoneOf(t.cat)}" data-id="${esc(t.id)}" aria-live="polite">
@@ -1690,7 +1690,7 @@ function vSettings(sub){const n=recs().length,u=unseen().length;
   <textarea rows="3" data-f="set-lens" aria-label="Perspective note">${esc(S.settings.lens)}</textarea>
   <label class="lab" for="set-low">Ask the AI for more topics when fewer than this many are waiting</label><input id="set-low" type="number" min="5" max="150" data-f="set-low" value="${S.settings.lowWater}" class="num">
   <p class="mute small">${n} topics in your history, ${u} waiting in discovery, ${CATALOG.approved.length} from ${Object.keys(CATALOG.batches).length} weekly deliveries.</p>${ST.ai?`<button class="btn sm" data-act="gen" ${refilling?'disabled':''}>${refilling?'Writing new topics…':'Get 20 new topics now'}</button>`:''}</section>
- <section class="sset"${show('data')} id="s-data"><h2>Your data</h2>${offlineHTML()}
+ <section class="sset"${show('data')} id="s-data"><h2>Your data</h2>${installHTML()}${offlineHTML()}
   <p>Download everything as a file you can open or import later. The file isn’t encrypted and leaves out your AI key.</p><div class="acts"><button class="btn" data-act="export">Download a backup</button></div>
   <label class="lab" for="imp-file">Restore from a backup</label><input id="imp-file" type="file" accept=".json,application/json"><textarea id="imp-text" rows="3" placeholder="Or paste backup JSON here"></textarea><div class="acts"><button class="btn" data-act="import" data-confirm="Replace everything with this backup?">Restore and replace</button></div>
   <h3>Erase or delete</h3>
@@ -1884,6 +1884,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  case 'import':{const t=$('#imp-text').value.trim();if(!t){toast('Choose a file or paste backup JSON first.');break}doImport(t);break}
  case 'erase':if($('#erase-text').value.trim()==='ERASE')eraseAll();else toast('Type ERASE in the box to confirm.');break;
  case 'drawmode':drawMode();break;
+ case 'install':if(INST.evt){INST.evt.prompt();INST.evt.userChoice.finally(()=>{INST.evt=null;render()})}break;
  case 'offsave':swSaveAll();render();break;
  case 'patpick':{const rr=S.records[S.activeId];if(!rr)break;const v=b.dataset.v;rr.patterns=pats(rr);rr.patterns=rr.patterns.includes(v)?rr.patterns.filter(x=>x!==v):rr.patterns.concat(v).slice(-4);UI.patOpen=true;persistRec(rr);checkPatternTraits();render();break}
  case 'patai':UI.showPatAI=b.dataset.id;render();break;
@@ -2100,6 +2101,17 @@ function swInit(){if(!('serviceWorker' in navigator)||!(location.protocol==='htt
  addEventListener('online',()=>toast('Back online.'))}
 function swSaveAll(){if(!OFF.on)return;navigator.serviceWorker.ready.then(r=>{if(r.active){OFF.busy=true;r.active.postMessage({type:'save-all'})}})}
 function swCount(){if(!OFF.on)return;navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage({type:'count'}))}
+// Install as an app: Chrome and Edge (Android, desktop) offer a prompt; iPhone and iPad use Share, Add to Home Screen.
+const INST={evt:null,done:false};
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();INST.evt=e;if(route()==='settings')render()});
+addEventListener('appinstalled',()=>{INST.evt=null;INST.done=true;toast('OMNIVORE is installed. Open it from your home screen.');if(route()==='settings')render()});
+function installHTML(){if(standalone()||INST.done)return `<div class="offcard inst"><b>Installed as an app</b><p class="mute small">You are using OMNIVORE from your home screen. Your topics, notes and saved pages work as they do in the browser.</p></div>`;
+ const body=INST.evt?`<p class="mute small">Adds OMNIVORE to your home screen and app list, opening full screen without the browser bar.</p><div class="acts"><button class="btn sm pri" data-act="install">Install OMNIVORE</button></div>`
+  :isIOS()?`<p class="mute small">In Safari, tap the Share button, then <b>Add to Home Screen</b>. OMNIVORE then opens full screen from its own icon.</p>`
+  :`<p class="mute small">In Chrome or Edge, open the browser menu and choose <b>Install app</b> or <b>Add to Home screen</b>. In Safari on a Mac, use File, then <b>Add to Dock</b>.</p>`;
+ return `<div class="offcard inst"><b>Install as an app</b>${body}</div>`}
 function offlineHTML(){if(OFF.on&&!OFF.asked){OFF.asked=true;setTimeout(swCount,0)}if(!OFF.on)return `<p class="mute small">Offline use needs a browser with service workers over HTTPS.</p>`;const pct=OFF.total?Math.round(100*OFF.saved/OFF.total):0;
  return `<div class="offcard"><div class="off-h"><b>Works offline</b><span>${OFF.total?`${OFF.saved} of ${OFF.total} topic pages saved on this device`:'Checking what is saved\u2026'}</span></div><div class="offbar"><i style="width:${pct}%"></i></div>
  <p class="mute small">Every topic page, your notes and your diary work without a connection. Account sync, AI and link checks wait until you are back online. Saving everything takes about 3 MB.</p>${OFF.total&&OFF.saved<OFF.total?`<button class="btn sm" data-act="offsave" ${OFF.busy?'disabled':''}>${OFF.busy?'Saving\u2026':'Save all now'}</button>`:''}</div>`}
