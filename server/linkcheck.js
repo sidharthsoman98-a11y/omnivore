@@ -67,6 +67,25 @@ export async function checkOne(raw) {
   const start = validUrl(raw);
   if (!start) return { url: raw, ok: false, why: 'invalid' };
   const deadline = Date.now() + 9000;
+  // YouTube shows a bot check to cloud servers, so a video is confirmed through its public oEmbed endpoint,
+  // which returns the real title and channel. The watch page is still read for the exact length when it loads.
+  const yid = ytId(start);
+  if (yid && /^[\w-]{11}$/.test(yid)) {
+    const watch = 'https://www.youtube.com/watch?v=' + yid;
+    const oe = await get('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(watch), 60_000, deadline);
+    if (oe.status === 200) {
+      let j = null; try { j = JSON.parse(oe.body || ''); } catch { j = null; }
+      if (j && j.title) {
+        const out = { url: raw, final: watch, status: 200, kind: 'video', ok: true, title: decode(j.title).slice(0, 200), site: 'YouTube' + (j.author_name ? ', ' + decode(j.author_name).slice(0, 80) : '') };
+        const page = await get(watch, 1_400_000, deadline);
+        const len = ((page.body || '').match(/"lengthSeconds":"(\d+)"/) || [])[1];
+        if (len) out.minutes = Math.max(1, Math.round(+len / 60));
+        return out;
+      }
+    }
+    if (oe.status === 404 || oe.status === 400) return { url: raw, final: watch, status: oe.status, kind: 'video', ok: false, why: 'not found' };
+    if (oe.status === 401 || oe.status === 403) return { url: raw, final: watch, status: oe.status, kind: 'video', ok: 'maybe', site: 'YouTube' };
+  }
   let cur = start, res;
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
     const yt = ytId(cur);
